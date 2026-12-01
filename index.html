@@ -55,6 +55,7 @@
   }
 
   a{color:inherit;}
+  [hidden]{ display:none !important; }
 
   .page{
     max-width:640px;
@@ -349,6 +350,88 @@
   .timer-box.done .timer-fill{ background:linear-gradient(90deg, var(--done-bg), #ff6b78); }
   .timer-box.done .timer-display{ color:#ff8a97; }
 
+  .visit-form{
+    background:var(--surface);
+    border:1px solid var(--line);
+    border-radius:16px;
+    padding:18px 18px 19px;
+    display:flex;
+    flex-direction:column;
+    gap:15px;
+  }
+  .visit-form-head{ display:flex; flex-direction:column; gap:4px; }
+  .visit-form-title{ font-size:17.5px; font-weight:700; color:var(--text); }
+  .visit-form-desc{ font-size:13px; color:var(--text-dim); line-height:1.55; }
+
+  .field{ display:flex; flex-direction:column; gap:7px; }
+  .field-label{
+    font-size:12.5px;
+    font-weight:700;
+    color:var(--text-dim);
+    letter-spacing:0.03em;
+    text-transform:uppercase;
+  }
+  .field input[type="text"],
+  .field input[type="number"],
+  .field select,
+  .field textarea{
+    all:unset;
+    box-sizing:border-box;
+    width:100%;
+    background:var(--btn-bg);
+    color:var(--btn-text);
+    border-radius:10px;
+    padding:12px 14px;
+    font-size:15px;
+    font-family:inherit;
+    line-height:1.4;
+  }
+  .field select{ cursor:pointer; }
+  .field textarea{ min-height:76px; resize:vertical; }
+  .field input::placeholder, .field textarea::placeholder{ color:var(--btn-sub); }
+
+  .field-row{ display:flex; gap:10px; flex-wrap:wrap; }
+  .field-row .field{ flex:1 1 140px; }
+
+  .toggle-row{ display:flex; gap:8px; }
+  .toggle-opt{
+    all:unset;
+    box-sizing:border-box;
+    flex:1;
+    text-align:center;
+    padding:11px 10px;
+    border-radius:10px;
+    background:var(--surface-2);
+    border:1px solid var(--line);
+    color:var(--text-dim);
+    font-size:14px;
+    font-weight:700;
+    cursor:pointer;
+    transition:background 140ms ease, color 140ms ease, border-color 140ms ease;
+  }
+  .toggle-opt.active{ background:var(--accent); color:#1c1404; border-color:var(--accent); }
+  .toggle-opt.active.issue{ background:var(--done-bg); color:#fff7f4; border-color:var(--done-bg); }
+
+  .visit-submit{
+    all:unset;
+    box-sizing:border-box;
+    width:100%;
+    padding:15px;
+    border-radius:11px;
+    background:var(--accent);
+    color:#1c1404;
+    font-weight:700;
+    font-size:16px;
+    text-align:center;
+    cursor:pointer;
+    transition:opacity 150ms ease;
+  }
+  .visit-submit[disabled]{ opacity:0.5; cursor:default; }
+  .visit-status{ font-size:13px; line-height:1.55; min-height:0; }
+  .visit-status.ok{ color:#8fe3a6; }
+  .visit-status.err{ color:#ff8a97; }
+  .field-error{ font-size:12px; color:#ff8a97; }
+
   footer{
     margin-top:38px;
     padding-top:20px;
@@ -531,7 +614,7 @@
       { label:'Audio mixer ON / 음량 조절, 확인' },
       { label:'당일 운영할 스크립트 실행' }
     ]},
-    { title:'운영준비 Ⅱ', tasks:[
+    { title:'운영준비 Ⅱ', visitForm:true, tasks:[
       { label:'무선 마이크 2개 배터리 확인' },
       { label:'레이저 포인터 작동 확인', sub:'(건전지 여분 확인)' }
     ]},
@@ -598,6 +681,283 @@
     return box;
   }
 
+  // ---- STEP 3 방문 정보 입력 폼 (구글 시트 연동) ----
+  // TODO: Apps Script 웹 앱 배포 후 실제 /exec URL로 교체하세요.
+  var APPS_SCRIPT_URL = '여기에_배포된_APPS_SCRIPT_URL_붙여넣기';
+  var VISIT_FORM_END_INDEX = null;
+  var visitFormRefs = null;
+
+  function buildVisitForm(){
+    var wrap = document.createElement('div');
+    wrap.className = 'visit-form';
+
+    var head = document.createElement('div');
+    head.className = 'visit-form-head';
+    head.innerHTML =
+      '<span class="visit-form-title">운영 정보 등록</span>' +
+      '<span class="visit-form-desc">단체명, 인원수, 스크립트/돔영상물, 시스템·프로젝터 상태를 입력 후 제출하면 구글 시트에 자동으로 기록됩니다. 제출을 완료해야 다음 단계로 진행할 수 있습니다.</span>';
+    wrap.appendChild(head);
+
+    var fGroup = document.createElement('div');
+    fGroup.className = 'field';
+    fGroup.innerHTML = '<label class="field-label">단체명</label>';
+    var groupInput = document.createElement('input');
+    groupInput.type = 'text';
+    groupInput.placeholder = '예) OO초등학교';
+    fGroup.appendChild(groupInput);
+    wrap.appendChild(fGroup);
+
+    var fCount = document.createElement('div');
+    fCount.className = 'field';
+    fCount.innerHTML = '<label class="field-label">인원수</label>';
+    var countInput = document.createElement('input');
+    countInput.type = 'number';
+    countInput.min = '0';
+    countInput.placeholder = '예) 30';
+    fCount.appendChild(countInput);
+    wrap.appendChild(fCount);
+
+    var fScript = document.createElement('div');
+    fScript.className = 'field';
+    fScript.innerHTML = '<label class="field-label">스크립트 종류</label>';
+    var scriptSel = document.createElement('select');
+    scriptSel.innerHTML =
+      '<option value="" disabled selected>선택하세요</option>' +
+      '<option value="초등 저학년용">초등 저학년용 (예시 값)</option>' +
+      '<option value="초등 고학년용">초등 고학년용 (예시 값)</option>' +
+      '<option value="청소년·성인용">청소년·성인용 (예시 값)</option>';
+    fScript.appendChild(scriptSel);
+    wrap.appendChild(fScript);
+
+    var fDome = document.createElement('div');
+    fDome.className = 'field';
+    fDome.innerHTML = '<label class="field-label">돔영상물 선택</label>';
+    var domeSel = document.createElement('select');
+    domeSel.innerHTML =
+      '<option value="" disabled selected>선택하세요</option>' +
+      '<option value="오로라">오로라 (예시 값)</option>' +
+      '<option value="우주 탐사">우주 탐사 (예시 값)</option>' +
+      '<option value="태양계 여행">태양계 여행 (예시 값)</option>';
+    fDome.appendChild(domeSel);
+    wrap.appendChild(fDome);
+
+    var sysIsIssue = false;
+    var fSysIssue = document.createElement('div');
+    fSysIssue.className = 'field';
+    fSysIssue.innerHTML = '<label class="field-label">시스템 이상 유무</label>';
+    var sysRow = document.createElement('div');
+    sysRow.className = 'toggle-row';
+    var sysOk = document.createElement('button');
+    sysOk.type = 'button'; sysOk.className = 'toggle-opt active'; sysOk.textContent = '정상';
+    var sysIssue = document.createElement('button');
+    sysIssue.type = 'button'; sysIssue.className = 'toggle-opt'; sysIssue.textContent = '이상 있음';
+    sysRow.appendChild(sysOk); sysRow.appendChild(sysIssue);
+    fSysIssue.appendChild(sysRow);
+    wrap.appendChild(fSysIssue);
+
+    var fSysNote = document.createElement('div');
+    fSysNote.className = 'field';
+    fSysNote.hidden = true;
+    fSysNote.innerHTML = '<label class="field-label">시스템 조치사항</label>';
+    var sysNoteArea = document.createElement('textarea');
+    sysNoteArea.placeholder = '이상 내용과 조치 내용을 입력하세요';
+    fSysNote.appendChild(sysNoteArea);
+    wrap.appendChild(fSysNote);
+
+    sysOk.addEventListener('click', function(){
+      sysIsIssue = false;
+      sysOk.classList.add('active'); sysOk.classList.remove('issue');
+      sysIssue.classList.remove('active', 'issue');
+      fSysNote.hidden = true;
+    });
+    sysIssue.addEventListener('click', function(){
+      sysIsIssue = true;
+      sysIssue.classList.add('active', 'issue');
+      sysOk.classList.remove('active');
+      fSysNote.hidden = false;
+    });
+
+    var projIsIssue = false;
+    var fProjIssue = document.createElement('div');
+    fProjIssue.className = 'field';
+    fProjIssue.innerHTML = '<label class="field-label">프로젝터 이상 유무</label>';
+    var projRow = document.createElement('div');
+    projRow.className = 'toggle-row';
+    var projOk = document.createElement('button');
+    projOk.type = 'button'; projOk.className = 'toggle-opt active'; projOk.textContent = '정상';
+    var projIssue = document.createElement('button');
+    projIssue.type = 'button'; projIssue.className = 'toggle-opt'; projIssue.textContent = '이상 있음';
+    projRow.appendChild(projOk); projRow.appendChild(projIssue);
+    fProjIssue.appendChild(projRow);
+    wrap.appendChild(fProjIssue);
+
+    var fProjNote = document.createElement('div');
+    fProjNote.className = 'field';
+    fProjNote.hidden = true;
+    fProjNote.innerHTML = '<label class="field-label">프로젝터 조치사항</label>';
+    var projNoteArea = document.createElement('textarea');
+    projNoteArea.placeholder = '이상 내용과 조치 내용을 입력하세요';
+    fProjNote.appendChild(projNoteArea);
+    wrap.appendChild(fProjNote);
+
+    projOk.addEventListener('click', function(){
+      projIsIssue = false;
+      projOk.classList.add('active'); projOk.classList.remove('issue');
+      projIssue.classList.remove('active', 'issue');
+      fProjNote.hidden = true;
+    });
+    projIssue.addEventListener('click', function(){
+      projIsIssue = true;
+      projIssue.classList.add('active', 'issue');
+      projOk.classList.remove('active');
+      fProjNote.hidden = false;
+    });
+
+    var errEl = document.createElement('div');
+    errEl.className = 'field-error';
+    errEl.hidden = true;
+    wrap.appendChild(errEl);
+
+    var submitBtn = document.createElement('button');
+    submitBtn.type = 'button';
+    submitBtn.className = 'visit-submit';
+    submitBtn.textContent = '제출하기';
+    wrap.appendChild(submitBtn);
+
+    var statusEl = document.createElement('div');
+    statusEl.className = 'visit-status';
+    wrap.appendChild(statusEl);
+
+    function lockFields(){
+      groupInput.disabled = true;
+      countInput.disabled = true;
+      scriptSel.disabled = true;
+      domeSel.disabled = true;
+      sysOk.disabled = true; sysIssue.disabled = true;
+      projOk.disabled = true; projIssue.disabled = true;
+      sysNoteArea.disabled = true; projNoteArea.disabled = true;
+      submitBtn.disabled = true;
+      submitBtn.textContent = '제출 완료';
+      statusEl.className = 'visit-status ok';
+      statusEl.textContent = '제출이 완료되었습니다. 다음 단계를 진행하세요.';
+    }
+
+    function resetFields(){
+      groupInput.disabled = false; groupInput.value = '';
+      countInput.disabled = false; countInput.value = '';
+      scriptSel.disabled = false; scriptSel.value = '';
+      domeSel.disabled = false; domeSel.value = '';
+      sysOk.disabled = false; sysIssue.disabled = false;
+      sysIsIssue = false;
+      sysOk.classList.add('active'); sysOk.classList.remove('issue');
+      sysIssue.classList.remove('active', 'issue');
+      fSysNote.hidden = true; sysNoteArea.disabled = false; sysNoteArea.value = '';
+      projOk.disabled = false; projIssue.disabled = false;
+      projIsIssue = false;
+      projOk.classList.add('active'); projOk.classList.remove('issue');
+      projIssue.classList.remove('active', 'issue');
+      fProjNote.hidden = true; projNoteArea.disabled = false; projNoteArea.value = '';
+      submitBtn.disabled = false; submitBtn.textContent = '제출하기';
+      statusEl.className = 'visit-status'; statusEl.textContent = '';
+      errEl.hidden = true; errEl.textContent = '';
+    }
+
+    submitBtn.addEventListener('click', function(){
+      errEl.hidden = true;
+      errEl.textContent = '';
+
+      var groupName = groupInput.value.trim();
+      var headcount = countInput.value.trim();
+      var scriptType = scriptSel.value;
+      var domeVideo = domeSel.value;
+
+      if(!groupName || !headcount || !scriptType || !domeVideo){
+        errEl.textContent = '단체명, 인원수, 스크립트 종류, 돔영상물을 모두 입력해주세요.';
+        errEl.hidden = false;
+        return;
+      }
+      if(sysIsIssue && !sysNoteArea.value.trim()){
+        errEl.textContent = '시스템 조치사항을 입력해주세요.';
+        errEl.hidden = false;
+        return;
+      }
+      if(projIsIssue && !projNoteArea.value.trim()){
+        errEl.textContent = '프로젝터 조치사항을 입력해주세요.';
+        errEl.hidden = false;
+        return;
+      }
+
+      var payload = {
+        groupName: groupName,
+        headcount: headcount,
+        scriptType: scriptType,
+        domeVideo: domeVideo,
+        systemIssue: sysIsIssue ? '이상' : '정상',
+        systemNote: sysIsIssue ? sysNoteArea.value.trim() : '',
+        projectorIssue: projIsIssue ? '이상' : '정상',
+        projectorNote: projIsIssue ? projNoteArea.value.trim() : ''
+      };
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = '제출 중...';
+      statusEl.className = 'visit-status';
+      statusEl.textContent = '';
+
+      function finishSubmit(){
+        state.__visitFormSubmitted = true;
+        state.__visitFormData = payload;
+        saveState();
+        lockFields();
+        updateProgress(true);
+        refreshLockStates();
+      }
+
+      if(!APPS_SCRIPT_URL || APPS_SCRIPT_URL.indexOf('여기에') !== -1){
+        // Apps Script URL이 아직 설정되지 않은 경우, 체크리스트 흐름이
+        // 막히지 않도록 우선 제출을 완료 처리합니다. 실제 배포 후
+        // 위 APPS_SCRIPT_URL 값을 꼭 교체해주세요.
+        finishSubmit();
+        return;
+      }
+
+      fetch(APPS_SCRIPT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      }).then(function(){
+        finishSubmit();
+      }).catch(function(){
+        submitBtn.disabled = false;
+        submitBtn.textContent = '제출하기';
+        statusEl.className = 'visit-status err';
+        statusEl.textContent = '전송에 실패했습니다. 네트워크 상태를 확인하고 다시 시도해주세요.';
+      });
+    });
+
+    visitFormRefs = { reset: resetFields };
+
+    if(state.__visitFormSubmitted){
+      var d = state.__visitFormData || {};
+      groupInput.value = d.groupName || '';
+      countInput.value = d.headcount || '';
+      if(d.scriptType) scriptSel.value = d.scriptType;
+      if(d.domeVideo) domeSel.value = d.domeVideo;
+      if(d.systemIssue === '이상'){
+        sysIsIssue = true;
+        sysIssue.classList.add('active', 'issue'); sysOk.classList.remove('active');
+        fSysNote.hidden = false; sysNoteArea.value = d.systemNote || '';
+      }
+      if(d.projectorIssue === '이상'){
+        projIsIssue = true;
+        projIssue.classList.add('active', 'issue'); projOk.classList.remove('active');
+        fProjNote.hidden = false; projNoteArea.value = d.projectorNote || '';
+      }
+      lockFields();
+    }
+
+    return wrap;
+  }
+
   SECTIONS.forEach(function(section, sIdx){
     var secEl = document.createElement('section');
     secEl.className = 'section';
@@ -661,6 +1021,11 @@
       }
     });
 
+    if(section.visitForm){
+      VISIT_FORM_END_INDEX = allButtons.length;
+      list.appendChild(buildVisitForm());
+    }
+
     secEl.appendChild(list);
     sectionsEl.appendChild(secEl);
   });
@@ -672,6 +1037,13 @@
   var timerGateId = null;
   if(TIMER_TASK_ID != null){
     timerGateId = allButtons[buttonIndex[TIMER_TASK_ID] + 1] || null;
+  }
+
+  // The step immediately after STEP 3 (운영준비 Ⅱ) must wait until the visit
+  // info form has been successfully submitted.
+  var formGateId = null;
+  if(VISIT_FORM_END_INDEX != null){
+    formGateId = allButtons[VISIT_FORM_END_INDEX] || null;
   }
 
   var progressFill = document.getElementById('progressFill');
@@ -847,10 +1219,11 @@
       var el = buttonEls[id];
       var isDone = !!state[id];
       var timerNotReady = (id === timerGateId) && !(timerState && timerState.completed);
+      var formNotReady = (id === formGateId) && !state.__visitFormSubmitted;
       if(isDone){
         el.classList.remove('locked');
       } else {
-        el.classList.toggle('locked', !allPriorDone || timerNotReady);
+        el.classList.toggle('locked', !allPriorDone || timerNotReady || formNotReady);
       }
       if(!isDone) allPriorDone = false;
     });
@@ -879,6 +1252,10 @@
         }
       }
       if(id === timerGateId && !(timerState && timerState.completed)){
+        showOrderPopup();
+        return;
+      }
+      if(id === formGateId && !state.__visitFormSubmitted){
         showOrderPopup();
         return;
       }
@@ -924,6 +1301,7 @@
     hideComplete();
     hideOrderPopup();
     resetTimer();
+    if(visitFormRefs && visitFormRefs.reset) visitFormRefs.reset();
     updateProgress(false);
     refreshLockStates();
   });
