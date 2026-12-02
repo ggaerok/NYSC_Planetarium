@@ -527,6 +527,29 @@
   }
   .complete-close:hover{ color:var(--text); border-color:var(--text-faint); }
   .complete-close:focus-visible, .complete-exit:focus-visible{ outline:2px solid var(--focus); outline-offset:2px; }
+  .finish-btn{
+    all:unset;
+    box-sizing:border-box;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    width:100%;
+    min-height:64px;
+    margin-top:6px;
+    padding:16px 20px;
+    border-radius:16px;
+    background:var(--accent);
+    color:#1b1405;
+    font-size:19px;
+    font-weight:900;
+    letter-spacing:0.02em;
+    cursor:pointer;
+    box-shadow:0 8px 16px -12px rgba(0,0,0,0.45);
+    transition:transform 80ms ease, opacity 150ms ease;
+  }
+  .finish-btn:active{ transform:scale(0.985); }
+  .finish-btn.locked{ opacity:0.45; }
+  .finish-btn:focus-visible{ outline:2px solid var(--focus); outline-offset:2px; }
   .complete-hint{
     margin:14px 0 0;
     font-size:13px;
@@ -565,10 +588,9 @@
   <div class="complete-card">
     <span class="complete-emoji" aria-hidden="true">✨</span>
     <p class="complete-title" id="completeTitle">고생하셨습니다.</p>
-    <p class="complete-sub">모든 체크리스트 항목을 완료했습니다.</p>
     <div class="complete-actions">
-      <button type="button" class="complete-exit" id="completeExit">확인 (창 닫기)</button>
-      <button type="button" class="complete-close" id="completeClose">닫지 않고 계속 보기</button>
+      <button type="button" class="complete-exit" id="completeExit">제출하고 나가기</button>
+      <button type="button" class="complete-close" id="completeClose">취소</button>
     </div>
     <p class="complete-hint" id="completeHint" hidden>브라우저 설정상 창을 자동으로 닫을 수 없습니다. 탭 또는 브라우저의 닫기 버튼으로 직접 닫아주세요.</p>
   </div>
@@ -638,7 +660,7 @@
       { label:'실내 냉난방기 OFF' },
       { label:'왼쪽 출입문 잠금' },
       { label:'하늘전망대 잠금 확인' }
-    ]}
+    ], finishButton:true }
   ];
 
   var STORE_KEY = 'planetarium-checklist-v1';
@@ -663,6 +685,7 @@
   var timerBoxEl, timerStatusEl, timerDisplayEl, timerFillEl;
   var timerState = null;
   var timerInterval = null;
+  var finishBtnEl = null;
 
   function buildTimerBox(){
     var box = document.createElement('div');
@@ -1095,6 +1118,14 @@
       list.appendChild(buildVisitForm());
     }
 
+    if(section.finishButton){
+      finishBtnEl = document.createElement('button');
+      finishBtnEl.type = 'button';
+      finishBtnEl.className = 'finish-btn';
+      finishBtnEl.textContent = '종료';
+      list.appendChild(finishBtnEl);
+    }
+
     secEl.appendChild(list);
     sectionsEl.appendChild(secEl);
   });
@@ -1136,9 +1167,11 @@
     completeOverlay.classList.remove('show');
   }
   function exitWindow(){
+    resetAll();
     window.close();
+    // window.close()는 직접 연 창이 아니면 막히므로, 남아 있으면 빈 페이지로 이동
     setTimeout(function(){
-      completeHint.hidden = false;
+      try{ location.replace('about:blank'); }catch(e){ completeHint.hidden = false; }
     }, 350);
   }
   completeClose.addEventListener('click', hideComplete);
@@ -1283,6 +1316,10 @@
   }
 
   function refreshLockStates(){
+    if(finishBtnEl){
+      var allDone = allButtons.length > 0 && allButtons.every(function(id){ return !!state[id]; });
+      finishBtnEl.classList.toggle('locked', !allDone);
+    }
     var allPriorDone = true;
     allButtons.forEach(function(id){
       var el = buttonEls[id];
@@ -1304,9 +1341,6 @@
     var total = allButtons.length;
     progressFill.style.width = (total ? (done/total*100) : 0) + '%';
     progressCount.textContent = done + ' / ' + total;
-    if(checkComplete && total > 0 && done === total && previousDone < total){
-      showComplete();
-    }
     previousDone = done;
   }
 
@@ -1342,6 +1376,21 @@
   refreshLockStates();
   initTimerFromState();
 
+  function resetAll(){
+    state = {};
+    saveState();
+    document.querySelectorAll('.task-btn, .unit-btn').forEach(function(el){
+      el.classList.remove('done', 'locked');
+      el.setAttribute('aria-pressed', 'false');
+    });
+    hideComplete();
+    hideOrderPopup();
+    resetTimer();
+    if(visitFormRefs && visitFormRefs.reset) visitFormRefs.reset();
+    updateProgress(false);
+    refreshLockStates();
+  }
+
   var resetBtn = document.getElementById('resetBtn');
   var confirming = false;
   var confirmTimer = null;
@@ -1361,19 +1410,16 @@
     confirming = false;
     resetBtn.classList.remove('confirming');
     resetBtn.textContent = '초기화';
-    state = {};
-    saveState();
-    document.querySelectorAll('.task-btn, .unit-btn').forEach(function(el){
-      el.classList.remove('done', 'locked');
-      el.setAttribute('aria-pressed', 'false');
-    });
-    hideComplete();
-    hideOrderPopup();
-    resetTimer();
-    if(visitFormRefs && visitFormRefs.reset) visitFormRefs.reset();
-    updateProgress(false);
-    refreshLockStates();
+    resetAll();
   });
+
+  if(finishBtnEl){
+    finishBtnEl.addEventListener('click', function(){
+      var allDone = allButtons.length > 0 && allButtons.every(function(id){ return !!state[id]; });
+      if(!allDone){ showOrderPopup(); return; }
+      showComplete();
+    });
+  }
 })();
 </script>
 </body>
