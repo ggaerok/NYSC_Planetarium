@@ -84,6 +84,24 @@
     text-wrap:balance;
     letter-spacing:-0.01em;
   }
+  .title-row{
+    display:flex;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:10px 14px;
+  }
+  .records-link{
+    display:inline-block;
+    padding:7px 13px;
+    border:1px solid var(--accent);
+    border-radius:99px;
+    color:var(--accent);
+    font-size:14px;
+    font-weight:700;
+    text-decoration:none;
+    white-space:nowrap;
+  }
+  .records-link:hover,.records-link:focus-visible{background:var(--accent);color:#1b1405;}
   .hero-desc{
     margin:0;
     font-size:16.5px;
@@ -567,7 +585,10 @@
 <div class="page">
   <header class="hero">
     <span class="hero-eyebrow">Planetarium Operation</span>
-    <h1>천체투영관 체크리스트</h1>
+    <div class="title-row">
+      <h1>천체투영관 체크리스트</h1>
+      <a class="records-link" href="https://nysc-planetarium.vercel.app/view.html?token=f12955843cd78841e12fcee7744521e8fc562e4a" target="_blank" rel="noopener">운영 기록 보기</a>
+    </div>
     <p class="hero-desc">가동 준비부터 종료·정리까지, 순서대로 항목을 눌러 진행 상황을 표시하세요. 누르면 흰색 → 빨간색으로 바뀝니다.</p>
   </header>
 
