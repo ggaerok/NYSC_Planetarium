@@ -695,8 +695,29 @@
     head.className = 'visit-form-head';
     head.innerHTML =
       '<span class="visit-form-title">운영 정보 등록</span>' +
-      '<span class="visit-form-desc">단체명, 인원수, 스크립트/돔영상물, 시스템·프로젝터 상태를 입력 후 제출하면 구글 시트에 자동으로 기록됩니다. 제출을 완료해야 다음 단계로 진행할 수 있습니다.</span>';
+      '<span class="visit-form-desc">운영자, 단체명, 인원수, 스크립트/돔영상물, 시스템·프로젝터 상태를 입력 후 제출하면 구글 시트에 자동으로 기록됩니다. 제출을 완료해야 다음 단계로 진행할 수 있습니다.</span>';
     wrap.appendChild(head);
+
+    var OPERATORS = ['이상록','김소희','김정묵','박미소','오최근','유지현','장성주','장현동','홍승아'];
+    var fOperator = document.createElement('div');
+    fOperator.className = 'field';
+    fOperator.innerHTML = '<label class="field-label">운영자</label>';
+    var operatorSel = document.createElement('select');
+    operatorSel.innerHTML =
+      '<option value="" disabled selected>선택하세요</option>' +
+      OPERATORS.map(function(n){ return '<option value="' + n + '">' + n + '</option>'; }).join('') +
+      '<option value="__other__">기타 (직접 입력)</option>';
+    fOperator.appendChild(operatorSel);
+    var operatorOther = document.createElement('input');
+    operatorOther.type = 'text';
+    operatorOther.placeholder = '운영자 이름을 직접 입력하세요';
+    operatorOther.hidden = true;
+    fOperator.appendChild(operatorOther);
+    operatorSel.addEventListener('change', function(){
+      operatorOther.hidden = (operatorSel.value !== '__other__');
+      if(!operatorOther.hidden) operatorOther.focus();
+    });
+    wrap.appendChild(fOperator);
 
     var fGroup = document.createElement('div');
     fGroup.className = 'field';
@@ -851,6 +872,8 @@
     wrap.appendChild(statusEl);
 
     function lockFields(){
+      operatorSel.disabled = true;
+      operatorOther.disabled = true;
       groupInput.disabled = true;
       countInput.disabled = true;
       scriptSel.disabled = true;
@@ -867,6 +890,8 @@
     }
 
     function resetFields(){
+      operatorSel.disabled = false; operatorSel.value = '';
+      operatorOther.disabled = false; operatorOther.value = ''; operatorOther.hidden = true;
       groupInput.disabled = false; groupInput.value = '';
       countInput.disabled = false; countInput.value = '';
       scriptSel.disabled = false; scriptSel.value = '';
@@ -892,13 +917,14 @@
       errEl.hidden = true;
       errEl.textContent = '';
 
+      var operator = operatorSel.value === '__other__' ? operatorOther.value.trim() : operatorSel.value;
       var groupName = groupInput.value.trim();
       var headcount = countInput.value.trim();
       var scriptType = scriptSel.value === '__other__' ? scriptOther.value.trim() : scriptSel.value;
       var domeVideo = domeSel.value === '__other__' ? domeOther.value.trim() : domeSel.value;
 
-      if(!groupName || !headcount || !scriptType || !domeVideo){
-        errEl.textContent = '단체명, 인원수, 스크립트 종류, 돔영상물을 모두 입력해주세요. (기타는 이름도 입력해야 합니다)';
+      if(!operator || !groupName || !headcount || !scriptType || !domeVideo){
+        errEl.textContent = '운영자, 단체명, 인원수, 스크립트 종류, 돔영상물을 모두 입력해주세요. (기타는 이름도 입력해야 합니다)';
         errEl.hidden = false;
         return;
       }
@@ -914,6 +940,7 @@
       }
 
       var payload = {
+        operator: operator,
         groupName: groupName,
         headcount: headcount,
         scriptType: scriptType,
@@ -964,6 +991,12 @@
 
     if(state.__visitFormSubmitted){
       var d = state.__visitFormData || {};
+      if(d.operator){
+        operatorSel.value = d.operator;
+        if(operatorSel.value !== d.operator){
+          operatorSel.value = '__other__'; operatorOther.hidden = false; operatorOther.value = d.operator;
+        }
+      }
       groupInput.value = d.groupName || '';
       countInput.value = d.headcount || '';
       if(d.scriptType){
