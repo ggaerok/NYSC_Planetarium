@@ -22,7 +22,8 @@
   table{border-collapse:collapse;width:100%;min-width:1000px;}
   th:nth-child(-n+4),td:nth-child(-n+4){white-space:nowrap;width:1%;}
   th:nth-child(5),td:nth-child(5),th:nth-child(6),td:nth-child(6){width:12%;}
-  th:nth-child(n+7),td:nth-child(n+7){width:30%;min-width:260px;}
+  th:nth-child(7),td:nth-child(7),th:nth-child(8),td:nth-child(8){width:30%;min-width:260px;}
+  th.adm,td.adm{white-space:nowrap;width:1%;}
   th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top;font-size:14px;}
   th{position:sticky;top:0;background:var(--surface-2);font-weight:700;white-space:nowrap;}
   td.num{text-align:right;font-variant-numeric:tabular-nums;}
@@ -32,18 +33,31 @@
   .tag.bad{background:rgba(255,138,151,0.16);color:var(--bad);}
   .note{color:var(--dim);font-size:13px;margin-top:3px;white-space:pre-wrap;word-break:break-word;}
   .msg{padding:40px 16px;text-align:center;color:var(--dim);}
+  button.mini{padding:5px 10px;font-size:13px;margin-right:4px;}
+  button.mini.del{color:var(--bad);}
+  button.on{background:var(--accent);color:#1b1405;border-color:var(--accent);font-weight:700;}
+  .modal{position:fixed;inset:0;background:rgba(3,6,15,0.72);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50;}
+  .dlg{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;width:100%;max-width:640px;max-height:92vh;overflow:auto;}
+  .dlg h2{margin:0 0 14px;font-size:18px;}
+  .dlg label{display:block;font-size:13px;color:var(--dim);margin:10px 0 4px;}
+  .dlg input,.dlg select,.dlg textarea{width:100%;font:inherit;color:var(--text);background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:9px 10px;}
+  .dlg textarea{min-height:70px;resize:vertical;}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;}
+  .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;}
+  .err{color:var(--bad);font-size:13px;margin-top:10px;min-height:18px;}
   .ro{display:inline-block;margin-left:8px;font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:99px;padding:2px 9px;vertical-align:middle;}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>운영 기록 <span class="ro">읽기 전용</span></h1>
-  <p class="sub">제출된 운영 정보가 최신순으로 표시됩니다. 이 화면에서는 수정할 수 없습니다.</p>
+  <h1>운영 기록 <span class="ro">기본 읽기 전용</span></h1>
+  <p class="sub">제출된 운영 정보가 최신순으로 표시됩니다. 수정·삭제는 관리자 모드에서만 가능합니다.</p>
   <div class="bar">
     <input id="q" type="search" placeholder="운영자, 단체명, 스크립트 등 검색">
     <select id="month"><option value="">전체 기간</option></select>
     <select id="issue"><option value="">상태 전체</option><option value="bad">이상 있음만</option></select>
     <a class="btn primary" id="dl" href="#">xlsx 다운로드</a>
+    <button id="adminBtn" type="button">관리자 모드</button>
     <span class="count" id="count"></span>
   </div>
   <div id="out"><div class="msg">불러오는 중…</div></div>
@@ -53,58 +67,173 @@
   var token = new URLSearchParams(location.search).get('token') || '';
   var out = document.getElementById('out');
   var q = document.getElementById('q'), monthSel = document.getElementById('month'), issueSel = document.getElementById('issue');
-  var countEl = document.getElementById('count');
-  var data = { headers: [], rows: [] };
+  var countEl = document.getElementById('count'), adminBtn = document.getElementById('adminBtn');
+  var items = [];            // [{no, v:[10 values]}]
+  var adminKey = '';         // 메모리에만 보관(새로고침하면 사라짐)
   document.getElementById('dl').href = '/api/download?token=' + encodeURIComponent(token);
 
-  function msg(t){ out.innerHTML = ''; var d = document.createElement('div'); d.className = 'msg'; d.textContent = t; out.appendChild(d); countEl.textContent = ''; }
-  function cell(tr, text, cls){ var td = document.createElement('td'); if(cls) td.className = cls; td.textContent = text; tr.appendChild(td); return td; }
+  function el(tag, cls, text){ var e = document.createElement(tag); if(cls) e.className = cls; if(text !== undefined) e.textContent = text; return e; }
+  function msg(t){ out.innerHTML = ''; out.appendChild(el('div','msg',t)); countEl.textContent = ''; }
+  function cell(tr, text, cls){ tr.appendChild(el('td', cls, text)); }
   function statusCell(tr, state, note){
-    var td = document.createElement('td');
-    var tag = document.createElement('span'); tag.className = 'tag ' + (state === '이상' ? 'bad' : 'ok'); tag.textContent = state || '-';
-    td.appendChild(tag);
-    if(note){ var n = document.createElement('div'); n.className = 'note'; n.textContent = note; td.appendChild(n); }
+    var td = el('td');
+    td.appendChild(el('span', 'tag ' + (state === '이상' ? 'bad' : 'ok'), state || '-'));
+    if(note) td.appendChild(el('div','note',note));
     tr.appendChild(td);
   }
 
+  function post(body){
+    return fetch('/api/admin', { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(Object.assign({adminKey: adminKey}, body)) })
+      .then(function(res){ return res.json().catch(function(){ return null; }).then(function(j){ return { ok: res.ok && j && j.result === 'success', status: res.status, j: j }; }); })
+      .catch(function(){ return { ok:false, j:{ message:'네트워크 오류가 발생했습니다.' } }; });
+  }
+
+  function modal(title, build){
+    var wrap = el('div','modal'), dlg = el('div','dlg');
+    dlg.appendChild(el('h2', null, title));
+    wrap.appendChild(dlg);
+    wrap.addEventListener('mousedown', function(e){ if(e.target === wrap) close(); });
+    function close(){ if(wrap.parentNode) wrap.parentNode.removeChild(wrap); }
+    document.body.appendChild(wrap);
+    build(dlg, close);
+    return close;
+  }
+  function field(dlg, label, node){ dlg.appendChild(el('label', null, label)); dlg.appendChild(node); return node; }
+  function input(val, max){ var i = el('input'); i.type = 'text'; i.value = val || ''; if(max) i.maxLength = max; return i; }
+  function issueSelect(val){ var s2 = el('select'); ['정상','이상'].forEach(function(o){ var op = el('option', null, o); op.value = o; s2.appendChild(op); }); s2.value = val === '이상' ? '이상' : '정상'; return s2; }
+  function area(val){ var t = el('textarea'); t.value = val || ''; t.maxLength = 600; return t; }
+
+  function load(){
+    return fetch('/api/records?token=' + encodeURIComponent(token), { cache: 'no-store' })
+      .then(function(res){ return res.json().catch(function(){ return null; }).then(function(j){ return { res: res, j: j }; }); })
+      .then(function(x){
+        if(!x.res.ok || !x.j || x.j.result !== 'success'){ msg((x.j && x.j.message) || '기록을 불러오지 못했습니다.'); return; }
+        items = x.j.rows.map(function(r, i){ return { no: x.j.nos[i], v: r }; });
+        var keep = monthSel.value;
+        while(monthSel.options.length > 1) monthSel.remove(1);
+        var months = {}; items.forEach(function(it){ months[it.v[0].slice(0,7)] = 1; });
+        Object.keys(months).sort().reverse().forEach(function(k){ var o = el('option', null, k); o.value = k; monthSel.appendChild(o); });
+        monthSel.value = months[keep] ? keep : '';
+        render();
+      })
+      .catch(function(){ msg('네트워크 오류가 발생했습니다.'); });
+  }
+
+  function openEdit(it){
+    modal('기록 수정', function(dlg, close){
+      var f = {};
+      f.date = field(dlg, '날짜 (YYYY-MM-DD HH:MM:SS)', input(it.v[0], 19));
+      var g = el('div','grid2'); dlg.appendChild(g);
+      function cellOf(){ var c = el('div'); g.appendChild(c); return c; }
+      f.operator = field(cellOf(), '운영자', input(it.v[1], 30));
+      f.groupName = field(cellOf(), '단체명', input(it.v[2], 60));
+      f.headcount = field(cellOf(), '인원수', input(it.v[3], 5));
+      f.scriptType = field(cellOf(), '스크립트', input(it.v[4], 80));
+      f.domeVideo = field(cellOf(), '돔영상물', input(it.v[5], 80));
+      f.systemIssue = field(dlg, '시스템 이상 유무', issueSelect(it.v[6]));
+      f.systemNote = field(dlg, '시스템 조치사항', area(it.v[7]));
+      f.projectorIssue = field(dlg, '프로젝터 이상 유무', issueSelect(it.v[8]));
+      f.projectorNote = field(dlg, '프로젝터 조치사항', area(it.v[9]));
+      var err = el('div','err'); dlg.appendChild(err);
+      var acts = el('div','acts'); dlg.appendChild(acts);
+      var cancel = el('button', null, '취소'); cancel.type = 'button'; cancel.onclick = close;
+      var save = el('button', 'on', '저장'); save.type = 'button';
+      save.onclick = function(){
+        var values = {}; Object.keys(f).forEach(function(k){ values[k] = f[k].value; });
+        save.disabled = true; err.textContent = '저장 중…';
+        post({ action:'update', row: it.no, orig: it.v, values: values }).then(function(r){
+          if(r.ok){ close(); load(); }
+          else { save.disabled = false; err.textContent = (r.j && r.j.message) || '저장하지 못했습니다.'; if(r.status === 401) setAdmin(false); }
+        });
+      };
+      acts.appendChild(cancel); acts.appendChild(save);
+    });
+  }
+
+  function openDelete(it){
+    modal('기록 삭제', function(dlg, close){
+      dlg.appendChild(el('div', null, it.v[0] + ' · ' + it.v[1] + ' · ' + it.v[2] + ' 기록을 삭제할까요?'));
+      dlg.appendChild(el('div','note','삭제하면 이 화면에서 되돌릴 수 없습니다. (하루 첫 변경 직전 상태는 서버에 백업됩니다.)'));
+      var err = el('div','err'); dlg.appendChild(err);
+      var acts = el('div','acts'); dlg.appendChild(acts);
+      var cancel = el('button', null, '취소'); cancel.type = 'button'; cancel.onclick = close;
+      var del = el('button', 'on', '삭제'); del.type = 'button';
+      del.onclick = function(){
+        del.disabled = true; err.textContent = '삭제 중…';
+        post({ action:'delete', row: it.no, orig: it.v }).then(function(r){
+          if(r.ok){ close(); load(); }
+          else { del.disabled = false; err.textContent = (r.j && r.j.message) || '삭제하지 못했습니다.'; }
+        });
+      };
+      acts.appendChild(cancel); acts.appendChild(del);
+    });
+  }
+
+  function setAdmin(on){
+    if(!on) adminKey = '';
+    adminBtn.textContent = on ? '관리자 모드 끄기' : '관리자 모드';
+    adminBtn.className = on ? 'on' : '';
+    render();
+  }
+  adminBtn.addEventListener('click', function(){
+    if(adminKey){ setAdmin(false); return; }
+    modal('관리자 확인', function(dlg, close){
+      var pw = el('input'); pw.type = 'password'; pw.autocomplete = 'off';
+      field(dlg, '관리자 비밀번호', pw);
+      var err = el('div','err'); dlg.appendChild(err);
+      var acts = el('div','acts'); dlg.appendChild(acts);
+      var cancel = el('button', null, '취소'); cancel.type = 'button'; cancel.onclick = close;
+      var ok = el('button', 'on', '확인'); ok.type = 'button';
+      function go(){
+        if(!pw.value) return;
+        adminKey = pw.value; ok.disabled = true; err.textContent = '확인 중…';
+        post({ action:'check' }).then(function(r){
+          if(r.ok){ close(); setAdmin(true); }
+          else { adminKey = ''; ok.disabled = false; err.textContent = (r.j && r.j.message) || '확인하지 못했습니다.'; }
+        });
+      }
+      ok.onclick = go; pw.addEventListener('keydown', function(e){ if(e.key === 'Enter') go(); });
+      acts.appendChild(cancel); acts.appendChild(ok);
+      setTimeout(function(){ pw.focus(); }, 0);
+    });
+  });
+
   function render(){
-    if(!data.rows.length){ msg('아직 기록이 없습니다.'); return; }
+    if(!items.length){ msg('아직 기록이 없습니다.'); return; }
     var kw = q.value.trim().toLowerCase(), m = monthSel.value, onlyBad = issueSel.value === 'bad';
-    var rows = data.rows.filter(function(r){
+    var rows = items.filter(function(it){
+      var r = it.v;
       if(m && r[0].slice(0,7) !== m) return false;
       if(onlyBad && r[6] !== '이상' && r[8] !== '이상') return false;
       if(kw && r.join(' ').toLowerCase().indexOf(kw) === -1) return false;
       return true;
     });
-    countEl.textContent = rows.length + '건 / 전체 ' + data.rows.length + '건';
-    if(!rows.length){ out.innerHTML = ''; var d = document.createElement('div'); d.className = 'msg'; d.textContent = '조건에 맞는 기록이 없습니다.'; out.appendChild(d); return; }
-    var wrap = document.createElement('div'); wrap.className = 'scroll';
-    var table = document.createElement('table'), thead = document.createElement('thead'), hr = document.createElement('tr');
-    ['날짜','운영자','단체명','인원수','스크립트','돔영상물','시스템','프로젝터'].forEach(function(h){ var th = document.createElement('th'); th.textContent = h; hr.appendChild(th); });
+    countEl.textContent = rows.length + '건 / 전체 ' + items.length + '건';
+    if(!rows.length){ msg('조건에 맞는 기록이 없습니다.'); countEl.textContent = '0건 / 전체 ' + items.length + '건'; return; }
+    var wrap = el('div','scroll'), table = el('table'), thead = el('thead'), hr = el('tr');
+    ['날짜','운영자','단체명','인원수','스크립트','돔영상물','시스템','프로젝터'].forEach(function(h){ hr.appendChild(el('th', null, h)); });
+    if(adminKey) hr.appendChild(el('th','adm','관리'));
     thead.appendChild(hr); table.appendChild(thead);
-    var tb = document.createElement('tbody');
-    rows.forEach(function(r){
-      var tr = document.createElement('tr');
+    var tb = el('tbody');
+    rows.forEach(function(it){
+      var r = it.v, tr = el('tr');
       cell(tr, r[0]); cell(tr, r[1]); cell(tr, r[2]); cell(tr, r[3], 'num'); cell(tr, r[4]); cell(tr, r[5]);
       statusCell(tr, r[6], r[7]); statusCell(tr, r[8], r[9]);
+      if(adminKey){
+        var td = el('td','adm');
+        var e = el('button','mini','수정'); e.type = 'button'; e.onclick = function(){ openEdit(it); };
+        var d = el('button','mini del','삭제'); d.type = 'button'; d.onclick = function(){ openDelete(it); };
+        td.appendChild(e); td.appendChild(d); tr.appendChild(td);
+      }
       tb.appendChild(tr);
     });
     table.appendChild(tb); wrap.appendChild(table);
     out.innerHTML = ''; out.appendChild(wrap);
   }
 
-  if(!token){ msg('주소에 접근 토큰(?token=...)이 필요합니다.'); return; }
-  fetch('/api/records?token=' + encodeURIComponent(token), { cache: 'no-store' })
-    .then(function(res){ return res.json().catch(function(){ return null; }).then(function(j){ return { res: res, j: j }; }); })
-    .then(function(x){
-      if(!x.res.ok || !x.j || x.j.result !== 'success'){ msg((x.j && x.j.message) || '기록을 불러오지 못했습니다.'); return; }
-      data = x.j;
-      var months = {}; data.rows.forEach(function(r){ months[r[0].slice(0,7)] = 1; });
-      Object.keys(months).sort().reverse().forEach(function(k){ var o = document.createElement('option'); o.value = k; o.textContent = k; monthSel.appendChild(o); });
-      render();
-    })
-    .catch(function(){ msg('네트워크 오류가 발생했습니다.'); });
-  [q, monthSel, issueSel].forEach(function(el){ el.addEventListener('input', render); el.addEventListener('change', render); });
+  if(!token){ msg('주소에 접근 토큰(?token=...)이 필요합니다.'); adminBtn.style.display = 'none'; return; }
+  load();
+  [q, monthSel, issueSel].forEach(function(e){ e.addEventListener('input', render); e.addEventListener('change', render); });
 })();
 </script>
 </body>

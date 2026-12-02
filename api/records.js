@@ -14,7 +14,7 @@ module.exports = async function handler(req, res) {
   }
   try {
     const data = await store.readRows();
-    return guard.sendJson(res, 200, { result: 'success', headers: data.headers, rows: data.rows });
+    return guard.sendJson(res, 200, { result: 'success', headers: data.headers, rows: data.rows, nos: data.nos });
   } catch (e) {
     console.error('records failed:', e && e.message);
     return guard.sendJson(res, 500, { result: 'error', message: '기록을 읽는 중 오류가 발생했습니다.' });
