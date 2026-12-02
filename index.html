@@ -683,7 +683,7 @@
 
   // ---- STEP 3 방문 정보 입력 폼 (구글 시트 연동) ----
   // TODO: Apps Script 웹 앱 배포 후 실제 /exec URL로 교체하세요.
-  var APPS_SCRIPT_URL = '여기에_배포된_APPS_SCRIPT_URL_붙여넣기';
+  var APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzLPh1nozRtWKEBukw4U3T_u8qlfat_gAHb5-NCsMjRX11W6Yquh8x7G3bebexAo-tw/exec';
   var VISIT_FORM_END_INDEX = null;
   var visitFormRefs = null;
 
@@ -723,10 +723,20 @@
     var scriptSel = document.createElement('select');
     scriptSel.innerHTML =
       '<option value="" disabled selected>선택하세요</option>' +
-      '<option value="초등 저학년용">초등 저학년용 (예시 값)</option>' +
-      '<option value="초등 고학년용">초등 고학년용 (예시 값)</option>' +
-      '<option value="청소년·성인용">청소년·성인용 (예시 값)</option>';
+      '<option value="혜성의 발자취">혜성의 발자취</option>' +
+      '<option value="블랙홀 그림자">블랙홀 그림자</option>' +
+      '<option value="빙글빙글 태양계">빙글빙글 태양계</option>' +
+      '<option value="__other__">기타 (직접 입력)</option>';
     fScript.appendChild(scriptSel);
+    var scriptOther = document.createElement('input');
+    scriptOther.type = 'text';
+    scriptOther.placeholder = '스크립트 이름을 직접 입력하세요';
+    scriptOther.hidden = true;
+    fScript.appendChild(scriptOther);
+    scriptSel.addEventListener('change', function(){
+      scriptOther.hidden = (scriptSel.value !== '__other__');
+      if(!scriptOther.hidden) scriptOther.focus();
+    });
     wrap.appendChild(fScript);
 
     var fDome = document.createElement('div');
@@ -735,10 +745,22 @@
     var domeSel = document.createElement('select');
     domeSel.innerHTML =
       '<option value="" disabled selected>선택하세요</option>' +
-      '<option value="오로라">오로라 (예시 값)</option>' +
-      '<option value="우주 탐사">우주 탐사 (예시 값)</option>' +
-      '<option value="태양계 여행">태양계 여행 (예시 값)</option>';
+      '<option value="우리는 외계인">우리는 외계인</option>' +
+      '<option value="스페이스 넥스트">스페이스 넥스트</option>' +
+      '<option value="투더문">투더문</option>' +
+      '<option value="명왕성">명왕성</option>' +
+      '<option value="드림투플라이">드림투플라이</option>' +
+      '<option value="__other__">기타 (직접 입력)</option>';
     fDome.appendChild(domeSel);
+    var domeOther = document.createElement('input');
+    domeOther.type = 'text';
+    domeOther.placeholder = '돔영상물 이름을 직접 입력하세요';
+    domeOther.hidden = true;
+    fDome.appendChild(domeOther);
+    domeSel.addEventListener('change', function(){
+      domeOther.hidden = (domeSel.value !== '__other__');
+      if(!domeOther.hidden) domeOther.focus();
+    });
     wrap.appendChild(fDome);
 
     var sysIsIssue = false;
@@ -833,6 +855,8 @@
       countInput.disabled = true;
       scriptSel.disabled = true;
       domeSel.disabled = true;
+      scriptOther.disabled = true;
+      domeOther.disabled = true;
       sysOk.disabled = true; sysIssue.disabled = true;
       projOk.disabled = true; projIssue.disabled = true;
       sysNoteArea.disabled = true; projNoteArea.disabled = true;
@@ -847,6 +871,8 @@
       countInput.disabled = false; countInput.value = '';
       scriptSel.disabled = false; scriptSel.value = '';
       domeSel.disabled = false; domeSel.value = '';
+      scriptOther.disabled = false; scriptOther.value = ''; scriptOther.hidden = true;
+      domeOther.disabled = false; domeOther.value = ''; domeOther.hidden = true;
       sysOk.disabled = false; sysIssue.disabled = false;
       sysIsIssue = false;
       sysOk.classList.add('active'); sysOk.classList.remove('issue');
@@ -868,11 +894,11 @@
 
       var groupName = groupInput.value.trim();
       var headcount = countInput.value.trim();
-      var scriptType = scriptSel.value;
-      var domeVideo = domeSel.value;
+      var scriptType = scriptSel.value === '__other__' ? scriptOther.value.trim() : scriptSel.value;
+      var domeVideo = domeSel.value === '__other__' ? domeOther.value.trim() : domeSel.value;
 
       if(!groupName || !headcount || !scriptType || !domeVideo){
-        errEl.textContent = '단체명, 인원수, 스크립트 종류, 돔영상물을 모두 입력해주세요.';
+        errEl.textContent = '단체명, 인원수, 스크립트 종류, 돔영상물을 모두 입력해주세요. (기타는 이름도 입력해야 합니다)';
         errEl.hidden = false;
         return;
       }
@@ -940,8 +966,18 @@
       var d = state.__visitFormData || {};
       groupInput.value = d.groupName || '';
       countInput.value = d.headcount || '';
-      if(d.scriptType) scriptSel.value = d.scriptType;
-      if(d.domeVideo) domeSel.value = d.domeVideo;
+      if(d.scriptType){
+        scriptSel.value = d.scriptType;
+        if(scriptSel.value !== d.scriptType){
+          scriptSel.value = '__other__'; scriptOther.hidden = false; scriptOther.value = d.scriptType;
+        }
+      }
+      if(d.domeVideo){
+        domeSel.value = d.domeVideo;
+        if(domeSel.value !== d.domeVideo){
+          domeSel.value = '__other__'; domeOther.hidden = false; domeOther.value = d.domeVideo;
+        }
+      }
       if(d.systemIssue === '이상'){
         sysIsIssue = true;
         sysIssue.classList.add('active', 'issue'); sysOk.classList.remove('active');
