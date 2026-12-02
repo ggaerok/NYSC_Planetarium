@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>운영 기록 조회</title>
+<style>
+  :root{ --bg:#0a0f1e; --surface:#121a30; --surface-2:#182240; --line:rgba(226,232,255,0.12); --text:#eef1fb; --dim:#93a0c4; --accent:#f4b942; --bad:#ff8a97; --ok:#8fe3a6; }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:'Noto Sans KR',system-ui,-apple-system,sans-serif;font-size:15px;}
+  .wrap{max-width:1200px;margin:0 auto;padding:22px 16px 60px;}
+  h1{margin:0 0 4px;font-size:24px;font-weight:900;}
+  .sub{color:var(--dim);font-size:13px;margin:0 0 16px;}
+  .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px;}
+  input,select,a.btn,button{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;}
+  input{flex:1;min-width:180px;}
+  a.btn,button{cursor:pointer;text-decoration:none;white-space:nowrap;}
+  a.btn.primary{background:var(--accent);color:#1b1405;border-color:var(--accent);font-weight:700;}
+  .count{color:var(--dim);font-size:13px;margin-left:auto;}
+  .scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface);}
+  table{border-collapse:collapse;width:100%;min-width:980px;}
+  th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top;font-size:14px;}
+  th{position:sticky;top:0;background:var(--surface-2);font-weight:700;white-space:nowrap;}
+  td.num{text-align:right;font-variant-numeric:tabular-nums;}
+  tr:last-child td{border-bottom:none;}
+  .tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700;}
+  .tag.ok{background:rgba(143,227,166,0.14);color:var(--ok);}
+  .tag.bad{background:rgba(255,138,151,0.16);color:var(--bad);}
+  .note{color:var(--dim);font-size:13px;margin-top:3px;white-space:pre-wrap;word-break:break-word;}
+  .msg{padding:40px 16px;text-align:center;color:var(--dim);}
+  .ro{display:inline-block;margin-left:8px;font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:99px;padding:2px 9px;vertical-align:middle;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>운영 기록 <span class="ro">읽기 전용</span></h1>
+  <p class="sub">제출된 운영 정보가 최신순으로 표시됩니다. 이 화면에서는 수정할 수 없습니다.</p>
+  <div class="bar">
+    <input id="q" type="search" placeholder="운영자, 단체명, 스크립트 등 검색">
+    <select id="month"><option value="">전체 기간</option></select>
+    <select id="issue"><option value="">상태 전체</option><option value="bad">이상 있음만</option></select>
+    <a class="btn primary" id="dl" href="#">xlsx 다운로드</a>
+    <span class="count" id="count"></span>
+  </div>
+  <div id="out"><div class="msg">불러오는 중…</div></div>
+</div>
+<script>
+(function(){
+  var token = new URLSearchParams(location.search).get('token') || '';
+  var out = document.getElementById('out');
+  var q = document.getElementById('q'), monthSel = document.getElementById('month'), issueSel = document.getElementById('issue');
+  var countEl = document.getElementById('count');
+  var data = { headers: [], rows: [] };
+  document.getElementById('dl').href = '/api/download?token=' + encodeURIComponent(token);
+
+  function msg(t){ out.innerHTML = ''; var d = document.createElement('div'); d.className = 'msg'; d.textContent = t; out.appendChild(d); countEl.textContent = ''; }
+  function cell(tr, text, cls){ var td = document.createElement('td'); if(cls) td.className = cls; td.textContent = text; tr.appendChild(td); return td; }
+  function statusCell(tr, state, note){
+    var td = document.createElement('td');
+    var tag = document.createElement('span'); tag.className = 'tag ' + (state === '이상' ? 'bad' : 'ok'); tag.textContent = state || '-';
+    td.appendChild(tag);
+    if(note){ var n = document.createElement('div'); n.className = 'note'; n.textContent = note; td.appendChild(n); }
+    tr.appendChild(td);
+  }
+
+  function render(){
+    if(!data.rows.length){ msg('아직 기록이 없습니다.'); return; }
+    var kw = q.value.trim().toLowerCase(), m = monthSel.value, onlyBad = issueSel.value === 'bad';
+    var rows = data.rows.filter(function(r){
+      if(m && r[0].slice(0,7) !== m) return false;
+      if(onlyBad && r[6] !== '이상' && r[8] !== '이상') return false;
+      if(kw && r.join(' ').toLowerCase().indexOf(kw) === -1) return false;
+      return true;
+    });
+    countEl.textContent = rows.length + '건 / 전체 ' + data.rows.length + '건';
+    if(!rows.length){ out.innerHTML = ''; var d = document.createElement('div'); d.className = 'msg'; d.textContent = '조건에 맞는 기록이 없습니다.'; out.appendChild(d); return; }
+    var wrap = document.createElement('div'); wrap.className = 'scroll';
+    var table = document.createElement('table'), thead = document.createElement('thead'), hr = document.createElement('tr');
+    ['날짜','운영자','단체명','인원수','스크립트','돔영상물','시스템','프로젝터'].forEach(function(h){ var th = document.createElement('th'); th.textContent = h; hr.appendChild(th); });
+    thead.appendChild(hr); table.appendChild(thead);
+    var tb = document.createElement('tbody');
+    rows.forEach(function(r){
+      var tr = document.createElement('tr');
+      cell(tr, r[0]); cell(tr, r[1]); cell(tr, r[2]); cell(tr, r[3], 'num'); cell(tr, r[4]); cell(tr, r[5]);
+      statusCell(tr, r[6], r[7]); statusCell(tr, r[8], r[9]);
+      tb.appendChild(tr);
+    });
+    table.appendChild(tb); wrap.appendChild(table);
+    out.innerHTML = ''; out.appendChild(wrap);
+  }
+
+  if(!token){ msg('주소에 접근 토큰(?token=...)이 필요합니다.'); return; }
+  fetch('/api/records?token=' + encodeURIComponent(token), { cache: 'no-store' })
+    .then(function(res){ return res.json().catch(function(){ return null; }).then(function(j){ return { res: res, j: j }; }); })
+    .then(function(x){
+      if(!x.res.ok || !x.j || x.j.result !== 'success'){ msg((x.j && x.j.message) || '기록을 불러오지 못했습니다.'); return; }
+      data = x.j;
+      var months = {}; data.rows.forEach(function(r){ months[r[0].slice(0,7)] = 1; });
+      Object.keys(months).sort().reverse().forEach(function(k){ var o = document.createElement('option'); o.value = k; o.textContent = k; monthSel.appendChild(o); });
+      render();
+    })
+    .catch(function(){ msg('네트워크 오류가 발생했습니다.'); });
+  [q, monthSel, issueSel].forEach(function(el){ el.addEventListener('input', render); el.addEventListener('change', render); });
+})();
+</script>
+</body>
+</html>
