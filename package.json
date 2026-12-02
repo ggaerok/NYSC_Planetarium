@@ -1,0 +1,11 @@
+{
+  "name": "nysc-planetarium",
+  "version": "1.0.0",
+  "private": true,
+  "description": "천체투영관 체크리스트 - 운영 기록 xlsx 누적 저장 API",
+  "engines": { "node": "22.x" },
+  "dependencies": {
+    "@vercel/blob": "^2.0.0",
+    "exceljs": "^4.4.0"
+  }
+}
