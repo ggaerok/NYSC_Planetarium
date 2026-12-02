@@ -9,7 +9,7 @@
   :root{ --bg:#0a0f1e; --surface:#121a30; --surface-2:#182240; --line:rgba(226,232,255,0.12); --text:#eef1fb; --dim:#93a0c4; --accent:#f4b942; --bad:#ff8a97; --ok:#8fe3a6; }
   *{box-sizing:border-box;}
   body{margin:0;background:var(--bg);color:var(--text);font-family:'Noto Sans KR',system-ui,-apple-system,sans-serif;font-size:15px;}
-  .wrap{max-width:1200px;margin:0 auto;padding:22px 16px 60px;}
+  .wrap{max-width:1800px;margin:0 auto;padding:22px 16px 60px;}
   h1{margin:0 0 4px;font-size:24px;font-weight:900;}
   .sub{color:var(--dim);font-size:13px;margin:0 0 16px;}
   .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px;}
@@ -19,7 +19,10 @@
   a.btn.primary{background:var(--accent);color:#1b1405;border-color:var(--accent);font-weight:700;}
   .count{color:var(--dim);font-size:13px;margin-left:auto;}
   .scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface);}
-  table{border-collapse:collapse;width:100%;min-width:980px;}
+  table{border-collapse:collapse;width:100%;min-width:1000px;}
+  th:nth-child(-n+4),td:nth-child(-n+4){white-space:nowrap;width:1%;}
+  th:nth-child(5),td:nth-child(5),th:nth-child(6),td:nth-child(6){width:12%;}
+  th:nth-child(n+7),td:nth-child(n+7){width:30%;min-width:260px;}
   th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top;font-size:14px;}
   th{position:sticky;top:0;background:var(--surface-2);font-weight:700;white-space:nowrap;}
   td.num{text-align:right;font-variant-numeric:tabular-nums;}
