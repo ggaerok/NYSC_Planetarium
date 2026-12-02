@@ -704,9 +704,11 @@
     return box;
   }
 
-  // ---- STEP 3 방문 정보 입력 폼 (구글 시트 연동) ----
-  // TODO: Apps Script 웹 앱 배포 후 실제 /exec URL로 교체하세요.
-  var APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzLPh1nozRtWKEBukw4U3T_u8qlfat_gAHb5-NCsMjRX11W6Yquh8x7G3bebexAo-tw/exec';
+  // ---- STEP 3 방문 정보 입력 폼 (xlsx 누적 저장 API 연동) ----
+  // 제출 시 /api/submit 으로 전송되어 서버의 단일 xlsx 파일에 누적됩니다.
+  // 쓰기 키는 단순 오남용 방지용이며, 서버에서 일/월 등록 횟수 한도를 따로 적용합니다.
+  var SUBMIT_URL = '/api/submit';
+  var WRITE_KEY = '5e35616d5feabfd49a50514736c17b22';
   var VISIT_FORM_END_INDEX = null;
   var visitFormRefs = null;
 
@@ -718,7 +720,7 @@
     head.className = 'visit-form-head';
     head.innerHTML =
       '<span class="visit-form-title">운영 정보 등록</span>' +
-      '<span class="visit-form-desc">운영자, 단체명, 인원수, 스크립트/돔영상물, 시스템·프로젝터 상태를 입력 후 제출하면 구글 시트에 자동으로 기록됩니다. 제출을 완료해야 다음 단계로 진행할 수 있습니다.</span>';
+      '<span class="visit-form-desc">운영자, 단체명, 인원수, 스크립트/돔영상물, 시스템·프로젝터 상태를 입력 후 제출하면 운영 기록 파일(xlsx)에 자동으로 누적 기록됩니다. 제출을 완료해야 다음 단계로 진행할 수 있습니다.</span>';
     wrap.appendChild(head);
 
     var OPERATORS = ['이상록','김소희','김정묵','박미소','오최근','유지현','장성주','장현동','정상은','홍승아'];
@@ -988,25 +990,30 @@
         refreshLockStates();
       }
 
-      if(!APPS_SCRIPT_URL || APPS_SCRIPT_URL.indexOf('여기에') !== -1){
-        // Apps Script URL이 아직 설정되지 않은 경우, 체크리스트 흐름이
-        // 막히지 않도록 우선 제출을 완료 처리합니다. 실제 배포 후
-        // 위 APPS_SCRIPT_URL 값을 꼭 교체해주세요.
-        finishSubmit();
-        return;
-      }
-
-      fetch(APPS_SCRIPT_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload)
-      }).then(function(){
-        finishSubmit();
-      }).catch(function(){
+      function failSubmit(msg){
         submitBtn.disabled = false;
         submitBtn.textContent = '제출하기';
         statusEl.className = 'visit-status err';
-        statusEl.textContent = '전송에 실패했습니다. 네트워크 상태를 확인하고 다시 시도해주세요.';
+        statusEl.textContent = msg;
+      }
+
+      var sendBody = JSON.stringify(Object.assign({ key: WRITE_KEY }, payload));
+      fetch(SUBMIT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: sendBody
+      }).then(function(res){
+        return res.json().catch(function(){ return null; }).then(function(data){
+          if(res.ok && data && data.result === 'success'){
+            finishSubmit();
+          } else if(data && data.message){
+            failSubmit(data.message);
+          } else {
+            failSubmit('제출에 실패했습니다. 잠시 후 다시 시도해주세요.');
+          }
+        });
+      }).catch(function(){
+        failSubmit('전송에 실패했습니다. 네트워크 상태를 확인하고 다시 시도해주세요.');
       });
     });
 
