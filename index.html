@@ -578,6 +578,54 @@
   @media (prefers-reduced-motion: reduce){
     .complete-overlay, .complete-card, .task-btn, .unit-btn, .progress-fill, .timer-fill{ transition:none; }
   }
+
+  /* ---- 좌석 배치표 (천체투영관 좌석 파손 표시) : 현재는 배치만 ---- */
+  .seat-open{
+    all:unset; box-sizing:border-box; width:100%; padding:13px; border-radius:11px; text-align:center; cursor:pointer;
+    background:var(--surface-2); border:1px solid var(--line-strong); color:var(--text); font-weight:700; font-size:15px;
+  }
+  .seat-open:focus-visible{ outline:2px solid var(--focus); outline-offset:2px; }
+  .seat-overlay{
+    position:fixed; inset:0; z-index:60; display:none; flex-direction:column;
+    background:rgba(6,9,18,0.92); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
+  }
+  .seat-overlay.show{ display:flex; }
+  .seat-head{ display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 20px; border-bottom:1px solid var(--line); }
+  .seat-head h3{ margin:0; font-size:19px; font-weight:700; }
+  .seat-head small{ color:var(--text-dim); font-size:13px; margin-left:10px; font-weight:400; }
+  .seat-view{ flex:1; overflow:hidden; position:relative; touch-action:none; cursor:grab; }
+  .seat-view.drag{ cursor:grabbing; }
+  .seat-map{ position:absolute; left:0; top:0; transform-origin:0 0; width:max-content; padding:18px 20px; display:flex; flex-direction:column; align-items:center; gap:10px; will-change:transform; }
+  .seat-zoom{ position:absolute; right:12px; bottom:12px; display:flex; flex-direction:column; gap:8px; z-index:2; }
+  .seat-zoom button{ all:unset; box-sizing:border-box; width:46px; height:46px; display:grid; place-items:center; border-radius:12px; background:var(--surface-2); border:1px solid var(--line-strong); color:var(--text); font-size:22px; font-weight:700; cursor:pointer; }
+  .seat-zoom button.fit{ font-size:13px; }
+  .seat-hint{ position:absolute; left:12px; bottom:12px; font-size:12px; color:var(--text-dim); background:rgba(6,9,18,.7); padding:6px 10px; border-radius:8px; pointer-events:none; }
+  .seat-part.bad{ background:#d93a4a; border-color:#ff6b78; color:#fff; }
+  .seat.hasbad{ border-color:#d93a4a; }
+  .seat-sum{ margin-top:8px; font-size:13px; color:var(--text-dim); word-break:break-all; }
+  .seat-sum.on{ color:#ff8f99; }
+  .seat-console{
+    width:100%; max-width:1180px; padding:12px; text-align:center; font-weight:700; letter-spacing:.3em; font-size:16px;
+    background:var(--surface-2); border:1px solid var(--line-strong); border-radius:10px; color:var(--text-dim); user-select:none; margin-bottom:6px;
+  }
+  .seat-row{ display:flex; align-items:center; gap:10px; }
+  .seat-rowlab{ width:44px; flex:none; text-align:center; font-size:13px; line-height:1.25; color:var(--text-dim); font-weight:700; }
+  .seat-rowlab b{ display:block; font-size:19px; color:var(--text); }
+  .seat-side{ display:flex; gap:6px; width:calc(3*64px + 2*6px); }
+  .seat-side.l{ justify-content:flex-end; }
+  .seat-side.r{ justify-content:flex-start; }
+  .seat-mid{ display:flex; gap:6px; }
+  .seat-aisle{ width:34px; flex:none; }
+  .seat{ width:64px; flex:none; display:flex; flex-direction:column; gap:4px; padding:5px 4px 6px; border-radius:9px;
+    background:var(--surface); border:1px solid var(--line-strong); text-align:center; }
+  .seat-no{ font-size:12.5px; font-weight:700; color:var(--text); font-family:'JetBrains Mono','Noto Sans KR',monospace; }
+  .seat-part{ all:unset; box-sizing:border-box; display:block; padding:5px 0; border-radius:6px; font-size:11px; font-weight:700; text-align:center;
+    background:var(--surface-2); border:1px solid var(--line); color:var(--text-dim); cursor:pointer; }
+  .seat-part:focus-visible{ outline:2px solid var(--focus); outline-offset:1px; }
+  .seat-foot{ display:flex; justify-content:center; gap:10px; padding:14px 20px; border-top:1px solid var(--line); }
+  .seat-foot button{ all:unset; box-sizing:border-box; padding:14px 26px; border-radius:11px; font-weight:700; font-size:16px; cursor:pointer; }
+  .seat-foot .go{ background:var(--accent); color:#1c1404; min-width:220px; text-align:center; }
+  .seat-foot .no{ background:var(--surface-2); color:var(--text); border:1px solid var(--line-strong); }
 </style>
 </head>
 <body>
@@ -603,6 +651,14 @@
   <footer>
     <p>기기에 자동 저장됩니다. 새로운 운영일에는 상단의 “초기화”를 두 번 눌러 전체 표시를 지워주세요.</p>
   </footer>
+</div>
+
+<div class="seat-overlay" id="seatOverlay" role="dialog" aria-modal="true" aria-labelledby="seatTitle">
+  <div class="seat-head"><h3 id="seatTitle">좌석 배치표<small>천체투영관 · 파손된 등받이/좌석을 누르면 빨강(다시 누르면 해제)</small></h3></div>
+  <div class="seat-view" id="seatView"><div class="seat-map" id="seatMap"></div>
+    <div class="seat-hint">두 손가락으로 확대/축소 · 한 손가락으로 끌어서 이동</div>
+    <div class="seat-zoom"><button type="button" id="seatZin" aria-label="확대">+</button><button type="button" id="seatZout" aria-label="축소">−</button><button type="button" class="fit" id="seatFit">맞춤</button></div></div>
+  <div class="seat-foot"><button type="button" class="no" id="seatClose">닫기</button><button type="button" class="go" id="seatConfirm">확인 및 제출</button></div>
 </div>
 
 <div class="complete-overlay" id="completeOverlay" role="dialog" aria-modal="true" aria-labelledby="completeTitle">
@@ -732,6 +788,138 @@
   var WRITE_KEY = '5e35616d5feabfd49a50514736c17b22';
   var VISIT_FORM_END_INDEX = null;
   var visitFormRefs = null;
+
+  // ---- 좌석 배치표 (배치만 구현, 버튼 동작은 다음 단계) ----
+  // 아래가 1열(A), 맨 위가 7열(G). 열마다 가운데 10석 + 좌우 통로 + 통로 바깥 좌석.
+  // 번호는 왼쪽에서 오른쪽으로 큰 번호 → 1번 (예: G-10 … G-1)
+  var SEAT_ROWS = [ ['G',7,10], ['F',6,12], ['E',5,14], ['D',4,16], ['C',3,16], ['B',2,16], ['A',1,14] ];
+  function buildSeatMap(){
+    var map = document.getElementById('seatMap');
+    if(map.children.length) return;
+    var con = document.createElement('div');
+    con.className = 'seat-console'; con.textContent = '콘솔';
+    map.appendChild(con);
+    function seatEl(letter, n){
+      var d = document.createElement('div');
+      d.className = 'seat'; d.dataset.seat = letter + '-' + n;
+      d.innerHTML = '<span class="seat-no">' + letter + '-' + n + '</span>' +
+        '<button type="button" class="seat-part" data-part="back">등받이</button>' +
+        '<button type="button" class="seat-part" data-part="seat">좌석</button>';
+      return d;
+    }
+    SEAT_ROWS.forEach(function(r){
+      var letter = r[0], rowNo = r[1], total = r[2], outer = (total - 10) / 2;
+      var row = document.createElement('div'); row.className = 'seat-row';
+      function lab(){ var l = document.createElement('div'); l.className = 'seat-rowlab'; l.innerHTML = '<b>' + letter + '</b>' + rowNo + '열'; return l; }
+      var left = document.createElement('div'); left.className = 'seat-side l';
+      var mid = document.createElement('div'); mid.className = 'seat-mid';
+      var right = document.createElement('div'); right.className = 'seat-side r';
+      for(var n = total; n >= 1; n--){
+        var idx = total - n;                       // 왼쪽부터 0..total-1
+        var el = seatEl(letter, n);
+        if(idx < outer) left.appendChild(el);
+        else if(idx < outer + 10) mid.appendChild(el);
+        else right.appendChild(el);
+      }
+      function aisle(){ var a = document.createElement('div'); a.className = 'seat-aisle'; return a; }
+      row.appendChild(lab()); row.appendChild(left); row.appendChild(aisle()); row.appendChild(mid); row.appendChild(aisle()); row.appendChild(right); row.appendChild(lab());
+      map.appendChild(row);
+    });
+  }
+  // 선택 상태: { 'G-3': {back:true, seat:false} }
+  var seatSel = {};
+  var seatSumEl = null, seatBtnRef = null;
+  function seatText(){
+    var keys = Object.keys(seatSel).filter(function(k){ return seatSel[k].back || seatSel[k].seat; });
+    keys.sort(function(x, y){ return x.charAt(0) < y.charAt(0) ? -1 : x.charAt(0) > y.charAt(0) ? 1 : parseInt(x.slice(2),10) - parseInt(y.slice(2),10); });
+    return keys.map(function(k){
+      var v = seatSel[k], parts = [];
+      if(v.back) parts.push('등받이'); if(v.seat) parts.push('좌석');
+      return k + ' ' + parts.join('/');
+    }).join(', ');
+  }
+  function refreshSeatSummary(){
+    var t = seatText();
+    if(seatSumEl){ seatSumEl.textContent = t ? ('파손: ' + t) : '선택된 파손 없음'; seatSumEl.className = 'seat-sum' + (t ? ' on' : ''); }
+    if(seatBtnRef) seatBtnRef.textContent = t ? ('좌석 배치표 (' + t.split(', ').length + '석 파손 표시)') : '좌석 배치표';
+  }
+  function paintSeats(){
+    document.querySelectorAll('#seatMap .seat').forEach(function(el){
+      var v = seatSel[el.dataset.seat] || {};
+      el.classList.toggle('hasbad', !!(v.back || v.seat));
+      el.querySelectorAll('.seat-part').forEach(function(b){ b.classList.toggle('bad', !!v[b.dataset.part === 'back' ? 'back' : 'seat']); });
+    });
+  }
+  // 확대/축소/이동
+  var zv = { s:1, x:0, y:0, min:0.3, max:3 };
+  function zApply(){ document.getElementById('seatMap').style.transform = 'translate(' + zv.x + 'px,' + zv.y + 'px) scale(' + zv.s + ')'; }
+  function zAt(ns, cx, cy){           // (cx,cy) 화면 좌표(뷰 기준)를 고정한 채 배율 변경
+    ns = Math.max(zv.min, Math.min(zv.max, ns));
+    zv.x = cx - (cx - zv.x) * ns / zv.s; zv.y = cy - (cy - zv.y) * ns / zv.s; zv.s = ns; zApply();
+  }
+  function zFit(){
+    var view = document.getElementById('seatView'), map = document.getElementById('seatMap');
+    var w = map.offsetWidth, h = map.offsetHeight;
+    var sc = Math.min(view.clientWidth / w, view.clientHeight / h, 1.2);
+    zv.min = Math.min(sc, 1) * 0.6; zv.s = sc;
+    zv.x = (view.clientWidth - w * sc) / 2; zv.y = Math.max(0, (view.clientHeight - h * sc) / 2); zApply();
+  }
+  function initSeatGestures(){
+    var view = document.getElementById('seatView'), pts = {}, moved = false, startD = 0, startS = 1, sx = 0, sy = 0, last = null;
+    function vp(e){ var r = view.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+    function two(){ var k = Object.keys(pts); return k.length === 2 ? [pts[k[0]], pts[k[1]]] : null; }
+    view.addEventListener('pointerdown', function(e){
+      if(e.target.closest('.seat-zoom')){ moved = false; return; }
+      pts[e.pointerId] = vp(e); var t = two();
+      if(t){ startD = Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y); startS = zv.s; moved = true; }
+      else { moved = false; sx = pts[e.pointerId].x; sy = pts[e.pointerId].y; last = { x: sx, y: sy }; }
+    });
+    view.addEventListener('pointermove', function(e){
+      if(!pts[e.pointerId]) return;
+      var p = vp(e), t;
+      if(Object.keys(pts).length === 2){
+        pts[e.pointerId] = p; t = two();
+        var d = Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y);
+        if(startD > 0) zAt(startS * d / startD, (t[0].x + t[1].x) / 2, (t[0].y + t[1].y) / 2);
+        return;
+      }
+      if(!moved && Math.hypot(p.x - sx, p.y - sy) > 8){ moved = true; view.classList.add('drag'); try{ view.setPointerCapture(e.pointerId); }catch(_){} }
+      if(moved && last){ zv.x += p.x - last.x; zv.y += p.y - last.y; zApply(); }
+      last = p; pts[e.pointerId] = p;
+    });
+    function up(e){ delete pts[e.pointerId]; view.classList.remove('drag'); var k = Object.keys(pts); if(k.length === 1){ last = pts[k[0]]; } }
+    view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
+    view.addEventListener('click', function(e){ if(e.target.closest('.seat-zoom')) return; if(moved){ e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
+    view.addEventListener('wheel', function(e){ e.preventDefault(); var p = vp(e); zAt(zv.s * (e.deltaY < 0 ? 1.12 : 1 / 1.12), p.x, p.y); }, { passive:false });
+    document.getElementById('seatZin').addEventListener('click', function(){ zAt(zv.s * 1.25, view.clientWidth / 2, view.clientHeight / 2); });
+    document.getElementById('seatZout').addEventListener('click', function(){ zAt(zv.s / 1.25, view.clientWidth / 2, view.clientHeight / 2); });
+    document.getElementById('seatFit').addEventListener('click', zFit);
+    document.getElementById('seatMap').addEventListener('click', function(e){
+      var b = e.target.closest('.seat-part'); if(!b) return;
+      var key = b.closest('.seat').dataset.seat, part = b.dataset.part === 'back' ? 'back' : 'seat';
+      var v = seatSel[key] || (seatSel[key] = { back:false, seat:false });
+      v[part] = !v[part];
+      if(!v.back && !v.seat) delete seatSel[key];
+      paintSeats();
+    });
+  }
+  var seatGestures = false, seatBackup = null;
+  function openSeatMap(){
+    buildSeatMap();
+    if(!seatGestures){ initSeatGestures(); seatGestures = true; }
+    seatBackup = JSON.stringify(seatSel);
+    document.getElementById('seatOverlay').classList.add('show');
+    paintSeats(); zFit();
+  }
+  document.getElementById('seatClose').addEventListener('click', function(){
+    seatSel = JSON.parse(seatBackup || '{}'); paintSeats();            // 닫기: 이번에 바꾼 표시는 취소
+    document.getElementById('seatOverlay').classList.remove('show');
+  });
+  document.getElementById('seatConfirm').addEventListener('click', function(){
+    refreshSeatSummary();
+    document.getElementById('seatOverlay').classList.remove('show');
+  });
+  window.addEventListener('resize', function(){ if(document.getElementById('seatOverlay').classList.contains('show')) zFit(); });
 
   function buildVisitForm(){
     var wrap = document.createElement('div');
@@ -902,6 +1090,19 @@
       fProjNote.hidden = false;
     });
 
+    var fSeat = document.createElement('div');
+    fSeat.className = 'field';
+    fSeat.innerHTML = '<label class="field-label">좌석 파손 확인</label>';
+    var seatBtn = document.createElement('button');
+    seatBtn.type = 'button'; seatBtn.className = 'seat-open'; seatBtn.textContent = '좌석 배치표';
+    seatBtn.addEventListener('click', openSeatMap);
+    seatBtnRef = seatBtn;
+    fSeat.appendChild(seatBtn);
+    seatSumEl = document.createElement('div');
+    fSeat.appendChild(seatSumEl);
+    wrap.appendChild(fSeat);
+    refreshSeatSummary();
+
     var errEl = document.createElement('div');
     errEl.className = 'field-error';
     errEl.hidden = true;
@@ -929,6 +1130,7 @@
       sysOk.disabled = true; sysIssue.disabled = true;
       projOk.disabled = true; projIssue.disabled = true;
       sysNoteArea.disabled = true; projNoteArea.disabled = true;
+      seatBtn.disabled = true; seatBtn.style.opacity = '.6';
       submitBtn.disabled = true;
       submitBtn.textContent = '제출 완료';
       statusEl.className = 'visit-status ok';
@@ -954,6 +1156,7 @@
       projOk.classList.add('active'); projOk.classList.remove('issue');
       projIssue.classList.remove('active', 'issue');
       fProjNote.hidden = true; projNoteArea.disabled = false; projNoteArea.value = '';
+      seatSel = {}; seatBtn.disabled = false; seatBtn.style.opacity = ''; paintSeats(); refreshSeatSummary();
       submitBtn.disabled = false; submitBtn.textContent = '제출하기';
       statusEl.className = 'visit-status'; statusEl.textContent = '';
       errEl.hidden = true; errEl.textContent = '';
@@ -994,7 +1197,8 @@
         systemIssue: sysIsIssue ? '이상' : '정상',
         systemNote: sysIsIssue ? sysNoteArea.value.trim() : '',
         projectorIssue: projIsIssue ? '이상' : '정상',
-        projectorNote: projIsIssue ? projNoteArea.value.trim() : ''
+        projectorNote: projIsIssue ? projNoteArea.value.trim() : '',
+        seat: seatText()
       };
 
       submitBtn.disabled = true;
@@ -1071,6 +1275,10 @@
         projIsIssue = true;
         projIssue.classList.add('active', 'issue'); projOk.classList.remove('active');
         fProjNote.hidden = false; projNoteArea.value = d.projectorNote || '';
+      }
+      if(d.seat){
+        d.seat.split(', ').forEach(function(t){ var m = t.match(/^([A-G]-\d+) (.+)$/); if(m) seatSel[m[1]] = { back: m[2].indexOf('등받이') > -1, seat: m[2].indexOf('좌석') > -1 }; });
+        refreshSeatSummary();
       }
       lockFields();
     }

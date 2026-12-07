@@ -45,7 +45,7 @@ module.exports = async function handler(req, res) {
 
   const rowNo = body.row;
   const orig = body.orig;
-  if (!Number.isInteger(rowNo) || !Array.isArray(orig) || orig.length !== 10 || orig.some(function (v) { return typeof v !== 'string'; })) {
+  if (!Number.isInteger(rowNo) || !Array.isArray(orig) || orig.length !== 11 || orig.some(function (v) { return typeof v !== 'string'; })) {
     return guard.sendJson(res, 400, { result: 'error', code: 'invalid', message: '대상 기록 정보가 올바르지 않습니다.' });
   }
 
@@ -61,7 +61,7 @@ module.exports = async function handler(req, res) {
     if (chk.error) return guard.sendJson(res, 400, { result: 'error', code: 'invalid', message: chk.error });
     const r = chk.rec;
     await store.updateRow(rowNo, orig, [date, r.operator, r.groupName, Number(r.headcount), r.scriptType, r.domeVideo,
-      r.systemIssue, r.systemNote, r.projectorIssue, r.projectorNote]);
+      r.systemIssue, r.systemNote, r.projectorIssue, r.projectorNote, r.seat]);
     return guard.sendJson(res, 200, { result: 'success' });
   } catch (e) {
     if (e instanceof store.AdminError) {

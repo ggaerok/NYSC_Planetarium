@@ -68,7 +68,7 @@
   var out = document.getElementById('out');
   var q = document.getElementById('q'), monthSel = document.getElementById('month'), issueSel = document.getElementById('issue');
   var countEl = document.getElementById('count'), adminBtn = document.getElementById('adminBtn');
-  var items = [];            // [{no, v:[10 values]}]
+  var items = [];            // [{no, v:[11 values]}]
   var adminKey = '';         // 메모리에만 보관(새로고침하면 사라짐)
   document.getElementById('dl').href = '/api/download?token=' + encodeURIComponent(token);
 
@@ -134,6 +134,7 @@
       f.systemNote = field(dlg, '시스템 조치사항', area(it.v[7]));
       f.projectorIssue = field(dlg, '프로젝터 이상 유무', issueSelect(it.v[8]));
       f.projectorNote = field(dlg, '프로젝터 조치사항', area(it.v[9]));
+      f.seat = field(dlg, '좌석 (예: G-3 등받이, A-2 등받이/좌석)', area(it.v[10]));
       var err = el('div','err'); dlg.appendChild(err);
       var acts = el('div','acts'); dlg.appendChild(acts);
       var cancel = el('button', null, '취소'); cancel.type = 'button'; cancel.onclick = close;
@@ -211,14 +212,14 @@
     countEl.textContent = rows.length + '건 / 전체 ' + items.length + '건';
     if(!rows.length){ msg('조건에 맞는 기록이 없습니다.'); countEl.textContent = '0건 / 전체 ' + items.length + '건'; return; }
     var wrap = el('div','scroll'), table = el('table'), thead = el('thead'), hr = el('tr');
-    ['날짜','운영자','단체명','인원수','스크립트','돔영상물','시스템','프로젝터'].forEach(function(h){ hr.appendChild(el('th', null, h)); });
+    ['날짜','운영자','단체명','인원수','스크립트','돔영상물','시스템','프로젝터','좌석'].forEach(function(h){ hr.appendChild(el('th', null, h)); });
     if(adminKey) hr.appendChild(el('th','adm','관리'));
     thead.appendChild(hr); table.appendChild(thead);
     var tb = el('tbody');
     rows.forEach(function(it){
       var r = it.v, tr = el('tr');
       cell(tr, r[0]); cell(tr, r[1]); cell(tr, r[2]); cell(tr, r[3], 'num'); cell(tr, r[4]); cell(tr, r[5]);
-      statusCell(tr, r[6], r[7]); statusCell(tr, r[8], r[9]);
+      statusCell(tr, r[6], r[7]); statusCell(tr, r[8], r[9]); cell(tr, r[10] || '');
       if(adminKey){
         var td = el('td','adm');
         var e = el('button','mini','수정'); e.type = 'button'; e.onclick = function(){ openEdit(it); };
