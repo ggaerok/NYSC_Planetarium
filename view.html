@@ -133,7 +133,7 @@
   var DOMES = ['우리는 외계인','Space Next','To the Moon','명왕성','Dream to Fly'];
   var REPAIR = '수리점검';
 
-  function kstNow(){ return new Date(Date.now() + 9*3600*1000).toISOString().slice(0,19).replace('T',' '); }
+  function kstNow(){ return new Date(Date.now() + 9*3600*1000).toISOString().slice(0,16).replace('T',' '); }
 
   // 목록 선택 + '기타(직접 입력)' 필드. 반환 객체의 get()으로 값을 읽는다.
   function choice(parent, label, options, current, max){
@@ -155,7 +155,7 @@
   // 운영기록 입력 칸들을 dlg 안에 만들고 값을 읽는 함수를 돌려준다.
   function opsForm(dlg, v){
     var f = {};
-    f.date = field(dlg, '날짜 (YYYY-MM-DD HH:MM:SS)', input(v[0], 19));
+    f.date = field(dlg, '날짜 (YYYY-MM-DD HH:MM)', input(v[0], 16));
     var g = el('div','grid2'); dlg.appendChild(g);
     var op = choice(g, '운영자', OPERATORS, v[1], 30);
     f.groupName = field((function(){ var c = el('div'); g.appendChild(c); return c; })(), '단체명', input(v[2], 60));
@@ -177,7 +177,7 @@
   // 수리 점검내역 입력 칸: 날짜, 점검자, 수리·점검내역
   function repairForm(dlg, v){
     var f = {};
-    f.date = field(dlg, '날짜 (YYYY-MM-DD HH:MM:SS)', input(v[0], 19));
+    f.date = field(dlg, '날짜 (YYYY-MM-DD HH:MM)', input(v[0], 16));
     var g = el('div'); dlg.appendChild(g);
     var op = choice(g, '점검자', OPERATORS, v[1], 30);
     f.repairNote = field(dlg, '수리·점검내역', area(v[12]));

@@ -6,13 +6,14 @@ const store = require('../lib/store');
 const validateMod = require('../lib/validate');
 
 const MAX_BODY = 8192;
-const DATE_RE = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+const DATE_RE = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2})(:\d{2})?$/; // 초가 오면 버린다
 const NCOL = 13; // 날짜~프로젝터(10) + 좌석 + 구분 + 수리·점검내역
 
 // kind: 'ops'(운영기록) | 'repair'(수리 점검내역) → 시트 한 행(13칸) 또는 오류
 function buildRow(kind, v) {
-  const date = typeof v.date === 'string' ? v.date.trim() : '';
-  if (!DATE_RE.test(date) || isNaN(Date.parse(date.replace(' ', 'T') + 'Z'))) return { error: '날짜는 YYYY-MM-DD HH:MM:SS 형식이어야 합니다.' };
+  const dm = DATE_RE.exec(typeof v.date === 'string' ? v.date.trim() : '');
+  const date = dm ? dm[1] : '';
+  if (!dm || isNaN(Date.parse(date.replace(' ', 'T') + ':00Z'))) return { error: '날짜는 YYYY-MM-DD HH:MM 형식이어야 합니다.' };
   if (kind === 'repair') {
     const operator = validateMod.str(v.operator, 30);
     const note = validateMod.str(v.repairNote, 1200);
@@ -60,6 +61,14 @@ module.exports = async function handler(req, res) {
 
   const action = body.action;
   if (action === 'check') return guard.sendJson(res, 200, { result: 'success' });
+  if (action === 'normalize') {
+    try { await store.normalizeAll(); return guard.sendJson(res, 200, { result: 'success' }); }
+    catch (e) {
+      if (e instanceof store.AdminError) return guard.sendJson(res, 404, { result: 'error', code: e.code, message: e.message });
+      console.error('normalize failed:', e && e.message);
+      return guard.sendJson(res, 500, { result: 'error', code: 'server', message: '처리 중 오류가 발생했습니다.' });
+    }
+  }
   if (action !== 'update' && action !== 'delete' && action !== 'create') return guard.sendJson(res, 400, { result: 'error', code: 'action', message: '알 수 없는 요청입니다.' });
 
   try {
