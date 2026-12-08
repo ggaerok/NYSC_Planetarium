@@ -47,6 +47,11 @@
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;}
   .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;}
   .err{color:var(--bad);font-size:13px;margin-top:10px;min-height:18px;}
+  .kind{display:flex;gap:8px;margin-bottom:6px;}
+  .kind button{flex:1;}
+  td.repair{background:rgba(244,185,66,0.06);white-space:normal;width:auto;}
+  .tag.fix{background:rgba(244,185,66,0.16);color:var(--accent);margin-right:8px;}
+  .rtext{white-space:pre-wrap;word-break:break-word;}
   .ro{display:inline-block;margin-left:8px;font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:99px;padding:2px 9px;vertical-align:middle;}
 </style>
 </head>
@@ -59,6 +64,7 @@
     <select id="month"><option value="">전체 기간</option></select>
     <select id="issue"><option value="">상태 전체</option><option value="bad">이상 있음만</option></select>
     <a class="btn primary" id="dl" href="#">xlsx 다운로드</a>
+    <button id="newBtn" type="button" class="on" style="display:none">+ 신규</button>
     <button id="adminBtn" type="button">관리자 모드</button>
     <span class="count" id="count"></span>
   </div>
@@ -69,8 +75,8 @@
   var token = new URLSearchParams(location.search).get('token') || '';
   var out = document.getElementById('out');
   var q = document.getElementById('q'), monthSel = document.getElementById('month'), issueSel = document.getElementById('issue');
-  var countEl = document.getElementById('count'), adminBtn = document.getElementById('adminBtn');
-  var items = [];            // [{no, v:[11 values]}]
+  var countEl = document.getElementById('count'), adminBtn = document.getElementById('adminBtn'), newBtn = document.getElementById('newBtn');
+  var items = [];            // [{no, v:[13 values]}]
   var adminKey = '';         // 메모리에만 보관(새로고침하면 사라짐)
   document.getElementById('dl').href = '/api/download?token=' + encodeURIComponent(token);
 
@@ -110,7 +116,8 @@
       .then(function(res){ return res.json().catch(function(){ return null; }).then(function(j){ return { res: res, j: j }; }); })
       .then(function(x){
         if(!x.res.ok || !x.j || x.j.result !== 'success'){ msg((x.j && x.j.message) || '기록을 불러오지 못했습니다.'); return; }
-        items = x.j.rows.map(function(r, i){ return { no: x.j.nos[i], v: r }; });
+        items = x.j.rows.map(function(r, i){ return { no: x.j.nos[i], v: r, i: i }; });
+        items.sort(function(a, b){ return a.v[0] < b.v[0] ? 1 : a.v[0] > b.v[0] ? -1 : a.i - b.i; });
         var keep = monthSel.value;
         while(monthSel.options.length > 1) monthSel.remove(1);
         var months = {}; items.forEach(function(it){ months[it.v[0].slice(0,7)] = 1; });
@@ -121,35 +128,103 @@
       .catch(function(){ msg('네트워크 오류가 발생했습니다.'); });
   }
 
+  var OPERATORS = ['이상록','김소희','김정묵','박미소','오최근','유지현','장성주','장현동','정상은','홍승아'];
+  var SCRIPTS = ['혜성의 발자취','블랙홀 그림자','빙글빙글 태양계'];
+  var DOMES = ['우리는 외계인','Space Next','To the Moon','명왕성','Dream to Fly'];
+  var REPAIR = '수리점검';
+
+  function kstNow(){ return new Date(Date.now() + 9*3600*1000).toISOString().slice(0,19).replace('T',' '); }
+
+  // 목록 선택 + '기타(직접 입력)' 필드. 반환 객체의 get()으로 값을 읽는다.
+  function choice(parent, label, options, current, max){
+    var box = el('div'); parent.appendChild(box);
+    box.appendChild(el('label', null, label));
+    var sel = el('select'), known = options.indexOf(current) !== -1;
+    var ph = el('option', null, '선택하세요'); ph.value = ''; sel.appendChild(ph);
+    options.forEach(function(o){ var op = el('option', null, o); op.value = o; sel.appendChild(op); });
+    var other = el('option', null, '기타 (직접 입력)'); other.value = '__other__'; sel.appendChild(other);
+    var txt = el('input'); txt.type = 'text'; txt.maxLength = max || 80; txt.style.marginTop = '6px';
+    if(current && !known){ sel.value = '__other__'; txt.value = current; } else { sel.value = current || ''; }
+    function sync(){ txt.style.display = sel.value === '__other__' ? '' : 'none'; }
+    sel.addEventListener('change', function(){ sync(); if(sel.value === '__other__') txt.focus(); });
+    sync();
+    box.appendChild(sel); box.appendChild(txt);
+    return { get: function(){ return sel.value === '__other__' ? txt.value.trim() : sel.value; } };
+  }
+
+  // 운영기록 입력 칸들을 dlg 안에 만들고 값을 읽는 함수를 돌려준다.
+  function opsForm(dlg, v){
+    var f = {};
+    f.date = field(dlg, '날짜 (YYYY-MM-DD HH:MM:SS)', input(v[0], 19));
+    var g = el('div','grid2'); dlg.appendChild(g);
+    var op = choice(g, '운영자', OPERATORS, v[1], 30);
+    f.groupName = field((function(){ var c = el('div'); g.appendChild(c); return c; })(), '단체명', input(v[2], 60));
+    f.headcount = field((function(){ var c = el('div'); g.appendChild(c); return c; })(), '인원수', input(v[3], 5));
+    var sc = choice(g, '스크립트', SCRIPTS, v[4], 80);
+    var dm = choice(g, '돔영상물', DOMES, v[5], 80);
+    f.systemIssue = field(dlg, '시스템 이상 유무', issueSelect(v[6]));
+    f.systemNote = field(dlg, '시스템 조치사항', area(v[7]));
+    f.projectorIssue = field(dlg, '프로젝터 이상 유무', issueSelect(v[8]));
+    f.projectorNote = field(dlg, '프로젝터 조치사항', area(v[9]));
+    f.seat = field(dlg, '좌석 (예: G-3 등받이, A-2 등받이/좌석)', area(v[10]));
+    return function(){
+      var o = {}; Object.keys(f).forEach(function(k){ o[k] = f[k].value; });
+      o.operator = op.get(); o.scriptType = sc.get(); o.domeVideo = dm.get();
+      return o;
+    };
+  }
+
+  // 수리 점검내역 입력 칸: 날짜, 점검자, 수리·점검내역
+  function repairForm(dlg, v){
+    var f = {};
+    f.date = field(dlg, '날짜 (YYYY-MM-DD HH:MM:SS)', input(v[0], 19));
+    var g = el('div'); dlg.appendChild(g);
+    var op = choice(g, '점검자', OPERATORS, v[1], 30);
+    f.repairNote = field(dlg, '수리·점검내역', area(v[12]));
+    f.repairNote.maxLength = 1200; f.repairNote.style.minHeight = '120px';
+    return function(){ return { date: f.date.value, operator: op.get(), repairNote: f.repairNote.value }; };
+  }
+
+  function saveBar(dlg, close, label, send){
+    var err = el('div','err'); dlg.appendChild(err);
+    var acts = el('div','acts'); dlg.appendChild(acts);
+    var cancel = el('button', null, '취소'); cancel.type = 'button'; cancel.onclick = close;
+    var save = el('button', 'on', label); save.type = 'button';
+    save.onclick = function(){
+      save.disabled = true; err.textContent = '저장 중…';
+      send().then(function(r){
+        if(r.ok){ close(); load(); }
+        else { save.disabled = false; err.textContent = (r.j && r.j.message) || '저장하지 못했습니다.'; if(r.status === 401) setAdmin(false); }
+      });
+    };
+    acts.appendChild(cancel); acts.appendChild(save);
+  }
+
+  function openNew(){
+    modal('신규 기록 추가', function(dlg, close){
+      var kind = el('div','kind'); dlg.appendChild(kind);
+      var bOps = el('button','on','운영기록'), bFix = el('button',null,'수리 점검내역');
+      bOps.type = 'button'; bFix.type = 'button'; kind.appendChild(bOps); kind.appendChild(bFix);
+      var body = el('div'); dlg.appendChild(body);
+      var mode = 'ops', read = null;
+      var now = kstNow();
+      var blank = [now,'','','','','','정상','','정상','','','',''];
+      function show(m){
+        mode = m; body.innerHTML = '';
+        bOps.className = m === 'ops' ? 'on' : ''; bFix.className = m === 'repair' ? 'on' : '';
+        read = m === 'ops' ? opsForm(body, blank) : repairForm(body, blank);
+      }
+      bOps.onclick = function(){ show('ops'); }; bFix.onclick = function(){ show('repair'); };
+      show('ops');
+      saveBar(dlg, close, '추가', function(){ return post({ action:'create', kind: mode, values: read() }); });
+    });
+  }
+
   function openEdit(it){
-    modal('기록 수정', function(dlg, close){
-      var f = {};
-      f.date = field(dlg, '날짜 (YYYY-MM-DD HH:MM:SS)', input(it.v[0], 19));
-      var g = el('div','grid2'); dlg.appendChild(g);
-      function cellOf(){ var c = el('div'); g.appendChild(c); return c; }
-      f.operator = field(cellOf(), '운영자', input(it.v[1], 30));
-      f.groupName = field(cellOf(), '단체명', input(it.v[2], 60));
-      f.headcount = field(cellOf(), '인원수', input(it.v[3], 5));
-      f.scriptType = field(cellOf(), '스크립트', input(it.v[4], 80));
-      f.domeVideo = field(cellOf(), '돔영상물', input(it.v[5], 80));
-      f.systemIssue = field(dlg, '시스템 이상 유무', issueSelect(it.v[6]));
-      f.systemNote = field(dlg, '시스템 조치사항', area(it.v[7]));
-      f.projectorIssue = field(dlg, '프로젝터 이상 유무', issueSelect(it.v[8]));
-      f.projectorNote = field(dlg, '프로젝터 조치사항', area(it.v[9]));
-      f.seat = field(dlg, '좌석 (예: G-3 등받이, A-2 등받이/좌석)', area(it.v[10]));
-      var err = el('div','err'); dlg.appendChild(err);
-      var acts = el('div','acts'); dlg.appendChild(acts);
-      var cancel = el('button', null, '취소'); cancel.type = 'button'; cancel.onclick = close;
-      var save = el('button', 'on', '저장'); save.type = 'button';
-      save.onclick = function(){
-        var values = {}; Object.keys(f).forEach(function(k){ values[k] = f[k].value; });
-        save.disabled = true; err.textContent = '저장 중…';
-        post({ action:'update', row: it.no, orig: it.v, values: values }).then(function(r){
-          if(r.ok){ close(); load(); }
-          else { save.disabled = false; err.textContent = (r.j && r.j.message) || '저장하지 못했습니다.'; if(r.status === 401) setAdmin(false); }
-        });
-      };
-      acts.appendChild(cancel); acts.appendChild(save);
+    var isFix = it.v[11] === REPAIR;
+    modal(isFix ? '수리 점검내역 수정' : '기록 수정', function(dlg, close){
+      var read = isFix ? repairForm(dlg, it.v) : opsForm(dlg, it.v);
+      saveBar(dlg, close, '저장', function(){ return post({ action:'update', row: it.no, orig: it.v, values: read() }); });
     });
   }
 
@@ -176,8 +251,10 @@
     if(!on) adminKey = '';
     adminBtn.textContent = on ? '관리자 모드 끄기' : '관리자 모드';
     adminBtn.className = on ? 'on' : '';
+    newBtn.style.display = on ? '' : 'none';
     render();
   }
+  newBtn.addEventListener('click', openNew);
   adminBtn.addEventListener('click', function(){
     if(adminKey){ setAdmin(false); return; }
     modal('관리자 확인', function(dlg, close){
@@ -220,8 +297,15 @@
     var tb = el('tbody');
     rows.forEach(function(it){
       var r = it.v, tr = el('tr');
-      cell(tr, r[0]); cell(tr, r[1]); cell(tr, r[2]); cell(tr, r[3], 'num'); cell(tr, r[4]); cell(tr, r[5]);
-      statusCell(tr, r[6], r[7]); statusCell(tr, r[8], r[9]); cell(tr, r[10] || '');
+      cell(tr, r[0]); cell(tr, r[1]);
+      if(r[11] === REPAIR){
+        var rt = el('td','repair'); rt.colSpan = 7;
+        rt.appendChild(el('span','tag fix','수리·점검')); rt.appendChild(el('span','rtext', r[12]));
+        tr.appendChild(rt);
+      } else {
+        cell(tr, r[2]); cell(tr, r[3], 'num'); cell(tr, r[4]); cell(tr, r[5]);
+        statusCell(tr, r[6], r[7]); statusCell(tr, r[8], r[9]); cell(tr, r[10] || '');
+      }
       if(adminKey){
         var td = el('td','adm');
         var e = el('button','mini','수정'); e.type = 'button'; e.onclick = function(){ openEdit(it); };

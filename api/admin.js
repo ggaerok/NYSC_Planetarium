@@ -1,5 +1,5 @@
 'use strict';
-// POST /api/admin  — 관리자 전용 기록 수정/삭제 (ADMIN_KEY 필요)
+// POST /api/admin  — 관리자 전용 기록 추가/수정/삭제 (ADMIN_KEY 필요)
 // 보호 순서: 메서드 → Origin → 본문 크기 → IP 요청 제한 → 실패 횟수 차단 → 관리자 키 → 입력 검증 → Blob
 const guard = require('../lib/guard');
 const store = require('../lib/store');
@@ -7,6 +7,25 @@ const validateMod = require('../lib/validate');
 
 const MAX_BODY = 8192;
 const DATE_RE = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+const NCOL = 13; // 날짜~프로젝터(10) + 좌석 + 구분 + 수리·점검내역
+
+// kind: 'ops'(운영기록) | 'repair'(수리 점검내역) → 시트 한 행(13칸) 또는 오류
+function buildRow(kind, v) {
+  const date = typeof v.date === 'string' ? v.date.trim() : '';
+  if (!DATE_RE.test(date) || isNaN(Date.parse(date.replace(' ', 'T') + 'Z'))) return { error: '날짜는 YYYY-MM-DD HH:MM:SS 형식이어야 합니다.' };
+  if (kind === 'repair') {
+    const operator = validateMod.str(v.operator, 30);
+    const note = validateMod.str(v.repairNote, 1200);
+    if (operator === null || note === null) return { error: '입력값이 너무 깁니다.' };
+    if (!operator || !note) return { error: '점검자와 수리·점검내역을 입력해야 합니다.' };
+    return { vals: [date, operator, null, null, null, null, null, null, null, null, null, store.KIND_REPAIR, note] };
+  }
+  const chk = validateMod.validate(v);
+  if (chk.error) return { error: chk.error };
+  const r = chk.rec;
+  return { vals: [date, r.operator, r.groupName, Number(r.headcount), r.scriptType, r.domeVideo,
+    r.systemIssue, r.systemNote, r.projectorIssue, r.projectorNote, r.seat, null, null] };
+}
 
 module.exports = async function handler(req, res) {
   const corsOk = guard.applyCors(req, res);
@@ -41,27 +60,30 @@ module.exports = async function handler(req, res) {
 
   const action = body.action;
   if (action === 'check') return guard.sendJson(res, 200, { result: 'success' });
-  if (action !== 'update' && action !== 'delete') return guard.sendJson(res, 400, { result: 'error', code: 'action', message: '알 수 없는 요청입니다.' });
-
-  const rowNo = body.row;
-  const orig = body.orig;
-  if (!Number.isInteger(rowNo) || !Array.isArray(orig) || orig.length !== 11 || orig.some(function (v) { return typeof v !== 'string'; })) {
-    return guard.sendJson(res, 400, { result: 'error', code: 'invalid', message: '대상 기록 정보가 올바르지 않습니다.' });
-  }
+  if (action !== 'update' && action !== 'delete' && action !== 'create') return guard.sendJson(res, 400, { result: 'error', code: 'action', message: '알 수 없는 요청입니다.' });
 
   try {
+    if (action === 'create') {
+      const kind = body.kind === 'repair' ? 'repair' : 'ops';
+      const built = buildRow(kind, body.values || {});
+      if (built.error) return guard.sendJson(res, 400, { result: 'error', code: 'invalid', message: built.error });
+      await store.insertRecord(built.vals);
+      return guard.sendJson(res, 200, { result: 'success' });
+    }
+
+    const rowNo = body.row;
+    const orig = body.orig;
+    if (!Number.isInteger(rowNo) || !Array.isArray(orig) || orig.length !== NCOL || orig.some(function (v) { return typeof v !== 'string'; })) {
+      return guard.sendJson(res, 400, { result: 'error', code: 'invalid', message: '대상 기록 정보가 올바르지 않습니다.' });
+    }
     if (action === 'delete') {
       await store.deleteRow(rowNo, orig);
       return guard.sendJson(res, 200, { result: 'success' });
     }
-    const v = body.values || {};
-    const date = typeof v.date === 'string' ? v.date.trim() : '';
-    if (!DATE_RE.test(date)) return guard.sendJson(res, 400, { result: 'error', code: 'invalid', message: '날짜는 YYYY-MM-DD HH:MM:SS 형식이어야 합니다.' });
-    const chk = validateMod.validate(v);
-    if (chk.error) return guard.sendJson(res, 400, { result: 'error', code: 'invalid', message: chk.error });
-    const r = chk.rec;
-    await store.updateRow(rowNo, orig, [date, r.operator, r.groupName, Number(r.headcount), r.scriptType, r.domeVideo,
-      r.systemIssue, r.systemNote, r.projectorIssue, r.projectorNote, r.seat]);
+    const kind = orig[11] === store.KIND_REPAIR ? 'repair' : 'ops';
+    const built = buildRow(kind, body.values || {});
+    if (built.error) return guard.sendJson(res, 400, { result: 'error', code: 'invalid', message: built.error });
+    await store.updateRow(rowNo, orig, built.vals);
     return guard.sendJson(res, 200, { result: 'success' });
   } catch (e) {
     if (e instanceof store.AdminError) {
