@@ -23,10 +23,12 @@
     --btn-bg:#f7f8fc;
     --btn-text:#12151f;
     --btn-sub:#5c6270;
-    --done-bg:#d93a4a;
-    --done-bg-active:#c22f3e;
-    --done-text:#fff7f4;
-    --done-sub:rgba(255,247,244,0.78);
+    --done-bg:#15803d;          /* 완료(누른) 상태 색: 초록 계열 */
+    --done-rgb:21,128,61;
+    --done-light:#6ee7a0;       /* 어두운 배경 위 완료 글자색 */
+    --done-text:#f4fff7;
+    --done-sub:rgba(244,255,247,0.8);
+    --danger:#d93a4a;           /* 초기화 확인, '이상' 선택은 빨강 유지 */
     --focus:#8fb4ff;
   }
 
@@ -163,9 +165,9 @@
   }
   .reset-btn:hover{ color:var(--text); border-color:var(--text-faint); }
   .reset-btn.confirming{
-    background:var(--done-bg);
-    color:var(--done-text);
-    border-color:var(--done-bg);
+    background:var(--danger);
+    color:#fff7f4;
+    border-color:var(--danger);
   }
   .reset-btn:focus-visible, .task-btn:focus-visible, .unit-btn:focus-visible{
     outline:2px solid var(--focus);
@@ -243,11 +245,11 @@
 
   .task-btn.done{
     background:var(--done-bg);
-    box-shadow:0 1px 0 rgba(0,0,0,0.05), 0 10px 20px -12px rgba(217,58,74,0.55);
+    box-shadow:0 1px 0 rgba(0,0,0,0.05), 0 10px 20px -12px rgba(var(--done-rgb),0.55);
   }
   .task-btn.done .label{ color:var(--done-text); }
   .task-btn.done .sub{ color:var(--done-sub); }
-  .task-btn.done .mark{ border-color:rgba(255,247,244,0.7); background:rgba(255,247,244,0.12); }
+  .task-btn.done .mark{ border-color:rgba(255,255,255,0.7); background:rgba(255,255,255,0.12); }
   .task-btn.done .mark svg{ opacity:1; transform:scale(1); }
   .task-btn.done .mark svg path{ stroke:var(--done-text); }
 
@@ -304,7 +306,7 @@
   .unit-btn.done{
     background:var(--done-bg);
     color:var(--done-text);
-    box-shadow:0 1px 0 rgba(0,0,0,0.05), 0 8px 14px -10px rgba(217,58,74,0.55);
+    box-shadow:0 1px 0 rgba(0,0,0,0.05), 0 8px 14px -10px rgba(var(--done-rgb),0.55);
   }
 
   .task-btn.locked, .unit-btn.locked{ opacity:0.48; }
@@ -363,10 +365,24 @@
   .timer-box.running{ border-color:rgba(244,185,66,0.45); }
   .timer-box.running .timer-status{ background:var(--accent-soft); color:var(--accent); }
   .timer-box.running .timer-display{ color:var(--accent); }
-  .timer-box.done{ border-color:rgba(217,58,74,0.5); }
-  .timer-box.done .timer-status{ background:rgba(217,58,74,0.18); color:#ff8a97; }
-  .timer-box.done .timer-fill{ background:linear-gradient(90deg, var(--done-bg), #ff6b78); }
-  .timer-box.done .timer-display{ color:#ff8a97; }
+  .timer-box.done{ border-color:rgba(var(--done-rgb),0.6); }
+  .timer-box.done .timer-status{ background:rgba(var(--done-rgb),0.22); color:var(--done-light); }
+  .timer-box.done .timer-fill{ background:linear-gradient(90deg, var(--done-bg), var(--done-light)); }
+  .timer-box.done .timer-display{ color:var(--done-light); }
+
+  /* 안정화 대기(3/4) + 왼쪽출입구 개방(1/4) */
+  .timer-split{ display:grid; grid-template-columns:3fr 1fr; gap:11px; align-items:stretch; }
+  .timer-main{ display:flex; flex-direction:column; gap:11px; min-width:0; }
+  .task-btn.side-btn{
+    height:100%;
+    flex-direction:column;
+    justify-content:center;
+    gap:14px;
+    padding:16px 10px;
+    text-align:center;
+  }
+  .task-btn.side-btn .label-wrap{ align-items:center; }
+  .task-btn.side-btn .label{ font-size:17px; word-break:keep-all; line-height:1.35; }
 
   .visit-form{
     background:var(--surface);
@@ -428,7 +444,7 @@
     transition:background 140ms ease, color 140ms ease, border-color 140ms ease;
   }
   .toggle-opt.active{ background:var(--accent); color:#1c1404; border-color:var(--accent); }
-  .toggle-opt.active.issue{ background:var(--done-bg); color:#fff7f4; border-color:var(--done-bg); }
+  .toggle-opt.active.issue{ background:var(--danger); color:#fff7f4; border-color:var(--danger); }
 
   .visit-submit{
     all:unset;
@@ -706,8 +722,8 @@
       { label:'Dome Manager V3 로그인 창 확인' },
       { label:'ISS컴퓨터 1~6번 전원 ON / Beep 확인', units:['1번','2번','3번','4번','5번','6번'] },
       { label:'Multimedia 컴퓨터 전원 ON / Beep 확인' },
+      { label:'시스템 안정을 위해 10분 이상 대기', timer:true, side:'왼쪽출입구 개방' },
       { label:'Offset 값 확인', sub:'(10.XXX 이하)', units:['SUP','1번','2번','3번','4번','5번','6번','Multi'] },
-      { label:'시스템 안정을 위해 10분 이상 대기', timer:true },
       { label:'Dome Manager V3 로그인 및 프로젝터 전원 ON' },
       { label:'프로젝터 전원 확인', units:['1번','2번','3번','4번','5번','6번'] },
       { label:'Audio mixer ON / 음량 조절, 확인' },
@@ -758,6 +774,7 @@
   var buttonEls = {};
   var buttonIndex = {};
   var TIMER_TASK_ID = null;
+  var TIMER_SIDE_ID = null;   // 타이머 옆 체크박스(타이머 진행 중에도 누를 수 있음)
   var TIMER_DURATION = 10 * 60 * 1000;
   var timerBoxEl, timerStatusEl, timerDisplayEl, timerFillEl;
   var timerState = null;
@@ -1339,12 +1356,34 @@
           (task.sub ? '<span class="sub">' + task.sub + '</span>' : '') + '</span>' +
           '<span class="mark">' + checkIcon + '</span>';
         btn2.addEventListener('click', function(){ toggle(id2, btn2); });
-        list.appendChild(btn2);
+        var host = list, split = null;
+        if(task.timer){
+          split = document.createElement('div'); split.className = 'timer-split';
+          host = document.createElement('div'); host.className = 'timer-main';
+          split.appendChild(host); list.appendChild(split);
+        }
+        host.appendChild(btn2);
         allButtons.push(id2);
         buttonEls[id2] = btn2;
         if(task.timer){
           TIMER_TASK_ID = id2;
-          list.appendChild(buildTimerBox());
+          host.appendChild(buildTimerBox());
+          if(task.side){
+            var sid = id2 + '-side';
+            var sb = document.createElement('button');
+            sb.type = 'button';
+            sb.className = 'task-btn side-btn';
+            if(state[sid]) sb.classList.add('done');
+            sb.setAttribute('aria-pressed', state[sid] ? 'true' : 'false');
+            sb.dataset.id = sid;
+            sb.innerHTML = '<span class="label-wrap"><span class="label">' + task.side + '</span></span>' +
+              '<span class="mark">' + checkIcon + '</span>';
+            sb.addEventListener('click', function(){ toggle(sid, sb); });
+            split.appendChild(sb);
+            allButtons.push(sid);
+            buttonEls[sid] = sb;
+            TIMER_SIDE_ID = sid;
+          }
         }
       }
     });
@@ -1372,7 +1411,8 @@
   // timer to fully finish, not just for the wait box to be checked.
   var timerGateId = null;
   if(TIMER_TASK_ID != null){
-    timerGateId = allButtons[buttonIndex[TIMER_TASK_ID] + 1] || null;
+    // 옆 체크박스는 타이머 진행 중에도 누를 수 있으므로, 그 다음 항목부터 타이머 완료를 기다린다
+    timerGateId = allButtons[buttonIndex[TIMER_TASK_ID] + (TIMER_SIDE_ID ? 2 : 1)] || null;
   }
 
   // The step immediately after STEP 3 (운영준비 Ⅱ) must wait until the visit
